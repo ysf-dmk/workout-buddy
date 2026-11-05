@@ -124,4 +124,24 @@ describe('Templates', () => {
     expect((await c.post('/api/workouts').send({ templateId: 999999 })).status).toBe(404)
     expect((await c.post('/api/templates/from-workout/999999').send({ name: 'x' })).status).toBe(404)
   })
+
+  it('duplicates a template with POST /api/templates/:id/duplicate', async () => {
+    const { token } = await register()
+    const c = api(token)
+    const legs = await c.post('/api/templates').send({ name: 'Legs', exercises: [{ exerciseId: await exerciseId('Back Squat'), targetSets: 5 }] })
+    const copy = await c.post(`/api/templates/${legs.body.id}/duplicate`)
+    expect(copy.status).toBe(201)
+    expect(copy.body.id).not.toBe(legs.body.id)
+    expect(copy.body.name).toBe('Legs (copy)')
+    expect(copy.body.exercises.map((e) => [e.name, e.targetSets])).toEqual([['Back Squat', 5]])
+    expect((await c.get('/api/templates')).body).toHaveLength(2)
+  })
+
+  it('returns 404 when duplicating a missing or someone else\'s template', async () => {
+    const owner = await register()
+    const other = await register()
+    const t = await api(owner.token).post('/api/templates').send({ name: 'Mine', exercises: [{ exerciseId: await exerciseId('Back Squat') }] })
+    expect((await api(other.token).post(`/api/templates/${t.body.id}/duplicate`)).status).toBe(404)
+    expect((await api(owner.token).post('/api/templates/999999/duplicate')).status).toBe(404)
+  })
 })

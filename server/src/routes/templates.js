@@ -39,6 +39,21 @@ router.get('/api/templates', async (req, res) => {
   res.json(await loadTemplates(req.user.id))
 })
 
+router.post('/api/templates/:id/duplicate', async (req, res) => {
+  const [source] = await loadTemplates(req.user.id, idParam(req.params.id))
+  if (!source) throw notFound('Template')
+  const name = `${source.name} (copy)`.slice(0, 60)
+  const id = await transaction(async (client) => {
+    const { rows } = await client.query('INSERT INTO templates (user_id, name) VALUES ($1, $2) RETURNING id', [req.user.id, name])
+    await client.query(
+      `INSERT INTO template_exercises (template_id, exercise_id, position, target_sets)
+       SELECT $1, exercise_id, position, target_sets FROM template_exercises WHERE template_id = $2`, [rows[0].id, source.id])
+    return rows[0].id
+  })
+  const [copy] = await loadTemplates(req.user.id, id)
+  res.status(201).json(copy)
+})
+
 router.get('/api/templates/:id', async (req, res) => {
   const [t] = await loadTemplates(req.user.id, idParam(req.params.id))
   if (!t) throw notFound('Template')
