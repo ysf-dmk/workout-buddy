@@ -73,6 +73,12 @@ router.get('/api/nutrition/week', async (req, res) => {
   res.json(Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((day) => ({ date: day, calories: by[day] || 0 })))
 })
 
+router.get('/api/meals', async (req, res) => {
+  const day = dateParam(req.query.date, req.user.timezone)
+  const meals = await mealsOn(req.user.id, req.user.timezone, day)
+  res.json(meals.map(mealOut))
+})
+
 router.get('/api/meals/:id', async (req, res) => {
   const { rows } = await query('SELECT * FROM meals WHERE id = $1 AND user_id = $2', [idParam(req.params.id), req.user.id])
   if (!rows[0]) throw notFound('Meal')
