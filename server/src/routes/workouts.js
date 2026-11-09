@@ -18,14 +18,39 @@ const setUpdateSchema = z.object(setFields).partial()
 router.get('/api/workouts', async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 200)
   const offset = Math.max(Number(req.query.offset) || 0, 0)
+
+  const { from, to } = req.query
+
+  const isValidDate = (date) =>
+    typeof date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(`${date}T00:00:00.000Z`)) &&
+    new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) === date
+
+  if ((from && !isValidDate(from)) || (to && !isValidDate(to))) {
+    throw new HttpError(400, 'Invalid date format. Use YYYY-MM-DD')
+  }
+
+  if (from && to && from > to) {
+    throw new HttpError(400, 'The from date must be before or equal to the to date')
+  }
+
   const { rows } = await query(
     `SELECT w.*,
        (SELECT count(*)::int FROM workout_exercises we WHERE we.workout_id = w.id) AS exercise_count,
        (SELECT count(*)::int FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id WHERE we.workout_id = w.id) AS set_count,
        (SELECT COALESCE(sum(s.reps * s.weight_kg), 0) FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id WHERE we.workout_id = w.id) AS volume,
        (SELECT array_agg(e.name ORDER BY we.position) FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id WHERE we.workout_id = w.id) AS exercise_names
-     FROM workouts w WHERE w.user_id = $1 AND w.finished_at IS NOT NULL
-     ORDER BY w.finished_at DESC LIMIT $2 OFFSET $3`, [req.user.id, limit, offset])
+     FROM workouts w
+     WHERE w.user_id = $1
+       AND w.finished_at IS NOT NULL
+       AND ($2::date IS NULL OR w.finished_at >= $2::date)
+       AND ($3::date IS NULL OR w.finished_at < ($3::date + INTERVAL '1 day'))
+     ORDER BY w.finished_at DESC
+     LIMIT $4 OFFSET $5`,
+    [req.user.id, from || null, to || null, limit, offset]
+  )
+
   res.json(rows.map((w) => ({
     id: w.id,
     name: w.name,
