@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { query } from '../db/pool.js'
+import { query, transaction } from '../db/pool.js'
 import { HttpError, idParam, notFound } from '../lib/http.js'
 import { profileOut, publicUser } from '../lib/serialize.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
@@ -47,9 +47,36 @@ router.get('/api/admin/users/:id', async (req, res) => {
 async function setStatus (req, res, status) {
   const id = idParam(req.params.id)
   if (id === req.user.id) throw new HttpError(400, 'You cannot change the status of your own account')
-  const { rows } = await query('UPDATE users SET status = $2 WHERE id = $1 RETURNING *', [id, status])
-  if (!rows[0]) throw notFound('User')
-  res.json(publicUser(rows[0]))
+
+  const user = await transaction(async (client) => {
+    const { rows } = await client.query(
+      'UPDATE users SET status = $2 WHERE id = $1 RETURNING *',
+      [id, status]
+    )
+    if (!rows[0]) throw notFound('User')
+
+    if (status === 'suspended') {
+      await client.query(
+        `UPDATE buddy_requests
+         SET status = 'cancelled', answered_at = now()
+         WHERE status = 'pending'
+         AND (from_user_id = $1 OR to_user_id = $1)`,
+        [id]
+      )
+
+      await client.query(
+        `UPDATE buddy_pairs
+         SET ended_at = now()
+         WHERE ended_at IS NULL
+         AND (user_a_id = $1 OR user_b_id = $1)`,
+        [id]
+      )
+    }
+
+    return rows[0]
+  })
+
+  res.json(publicUser(user))
 }
 
 router.post('/api/admin/users/:id/suspend', (req, res) => setStatus(req, res, 'suspended'))
