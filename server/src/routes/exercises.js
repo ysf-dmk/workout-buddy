@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { query } from '../db/pool.js'
-import { idParam, notFound, parse } from '../lib/http.js'
+import { HttpError, idParam, notFound, parse } from '../lib/http.js'
 import { exerciseOut } from '../lib/serialize.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
 
@@ -45,24 +45,68 @@ router.get('/api/exercises/:id', requireAuth, async (req, res) => {
 
 router.post('/api/exercises', requireAuth, requireAdmin, async (req, res) => {
   const e = parse(exerciseSchema, req.body)
+
+  const duplicate = await query(
+    'SELECT id FROM exercises WHERE LOWER(name) = LOWER($1) AND NOT archived LIMIT 1',
+    [e.name]
+  )
+
+  if (duplicate.rows.length) {
+    throw new HttpError(409, 'An exercise with this name already exists')
+  }
+
   const { rows } = await query(
     `INSERT INTO exercises (name, name_fr, description, description_fr, muscle_group, equipment, video_url)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
     [e.name, e.nameFr ?? null, e.description, e.descriptionFr ?? null, e.muscleGroup, e.equipment, e.videoUrl ?? null]
   )
+
   res.status(201).json(exerciseOut(rows[0]))
 })
 
 router.put('/api/exercises/:id', requireAuth, requireAdmin, async (req, res) => {
   const e = parse(exerciseSchema.partial(), req.body)
-  const fields = { name: e.name, name_fr: e.nameFr, description: e.description, description_fr: e.descriptionFr, muscle_group: e.muscleGroup, equipment: e.equipment, video_url: e.videoUrl }
-  const entries = Object.entries(fields).filter(([, v]) => v !== undefined)
   const id = idParam(req.params.id)
+
+  const existing = await query(
+    'SELECT id FROM exercises WHERE id = $1 AND NOT archived',
+    [id]
+  )
+
+  if (!existing.rows.length) throw notFound('Exercise')
+
+  if (e.name !== undefined) {
+    const duplicate = await query(
+      `SELECT id FROM exercises
+       WHERE LOWER(name) = LOWER($1) AND NOT archived AND id <> $2
+       LIMIT 1`,
+      [e.name, id]
+    )
+
+    if (duplicate.rows.length) {
+      throw new HttpError(409, 'An exercise with this name already exists')
+    }
+  }
+
+  const fields = {
+    name: e.name,
+    name_fr: e.nameFr,
+    description: e.description,
+    description_fr: e.descriptionFr,
+    muscle_group: e.muscleGroup,
+    equipment: e.equipment,
+    video_url: e.videoUrl
+  }
+
+  const entries = Object.entries(fields).filter(([, v]) => v !== undefined)
   const sets = entries.map(([k], i) => `${k} = $${i + 2}`)
+
   const { rows } = sets.length
     ? await query(`UPDATE exercises SET ${sets.join(', ')} WHERE id = $1 AND NOT archived RETURNING *`, [id, ...entries.map(([, v]) => v)])
     : await query('SELECT * FROM exercises WHERE id = $1 AND NOT archived', [id])
+
   if (!rows[0]) throw notFound('Exercise')
+
   res.json(exerciseOut(rows[0]))
 })
 
