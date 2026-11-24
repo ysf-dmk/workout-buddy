@@ -76,6 +76,25 @@ describe('Nutrition', () => {
   })
 })
 
+describe('Meals list', () => {
+  it('lists the meals of a day with GET /api/meals', async () => {
+    const { token } = await register()
+    const c = api(token)
+    await c.post('/api/meals').send({ foodName: 'Rice', quantityG: 150, calories: 195 })
+    await c.post('/api/meals').send({ foodName: 'Old meal', quantityG: 100, calories: 50, eatenAt: '2026-01-01T12:00:00Z' })
+    const today = await c.get('/api/meals')
+    expect(today.status).toBe(200)
+    expect(today.body.map((m) => m.foodName)).toEqual(['Rice'])
+    const old = await c.get('/api/meals?date=2026-01-01')
+    expect(old.body.map((m) => m.foodName)).toEqual(['Old meal'])
+  })
+
+  it('returns 400 for a bad date on GET /api/meals', async () => {
+    const { token } = await register()
+    expect((await api(token).get('/api/meals?date=01-01-2026')).status).toBe(400)
+  })
+})
+
 describe('AI coach', () => {
   it('returns 503 when no API key is configured', async () => {
     const { token } = await register()
