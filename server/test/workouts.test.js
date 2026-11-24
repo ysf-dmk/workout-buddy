@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { api, exerciseId, logWorkout, register, userWithProfile } from './helpers.js'
+import { api, backdate, exerciseId, logWorkout, register, userWithProfile } from './helpers.js'
 
 describe('Workout logging', () => {
   it('starts an empty workout, adds exercises and logs, edits and removes sets', async () => {
@@ -62,6 +62,48 @@ describe('Workout logging', () => {
     expect(history.body[1]).toMatchObject({ setCount: 2, volumeKg: 800, exerciseNames: ['Back Squat'] })
     const detail = await api(token).get(`/api/workouts/${first.workout.id}`)
     expect(detail.body.exercises[0].sets).toEqual([expect.objectContaining({ reps: 5, weightKg: 80 }), expect.objectContaining({ reps: 5, weightKg: 80 })])
+  })
+
+  it('filters workout history between from and to dates', async () => {
+    const { token } = await userWithProfile()
+    const squat = await exerciseId('Back Squat')
+
+    const first = await logWorkout(token, [[squat, [[5, 80]]]])
+    const second = await logWorkout(token, [[squat, [[5, 85]]]])
+    const third = await logWorkout(token, [[squat, [[5, 90]]]])
+
+    await backdate(first.workout.id, '2026-01-05T12:00:00.000Z')
+    await backdate(second.workout.id, '2026-01-15T12:00:00.000Z')
+    await backdate(third.workout.id, '2026-01-25T12:00:00.000Z')
+
+    const history = await api(token).get('/api/workouts?from=2026-01-10&to=2026-01-20')
+
+    expect(history.status).toBe(200)
+    expect(history.body.map((w) => w.id)).toEqual([second.workout.id])
+  })
+
+  it('filters workout history using only the from date', async () => {
+    const { token } = await userWithProfile()
+    const squat = await exerciseId('Back Squat')
+
+    const first = await logWorkout(token, [[squat, [[5, 80]]]])
+    const second = await logWorkout(token, [[squat, [[5, 85]]]])
+
+    await backdate(first.workout.id, '2026-01-05T12:00:00.000Z')
+    await backdate(second.workout.id, '2026-01-25T12:00:00.000Z')
+
+    const history = await api(token).get('/api/workouts?from=2026-01-10')
+
+    expect(history.status).toBe(200)
+    expect(history.body.map((w) => w.id)).toEqual([second.workout.id])
+  })
+
+  it('returns 400 for an invalid date filter', async () => {
+    const { token } = await userWithProfile()
+
+    const response = await api(token).get('/api/workouts?from=2026-02-30')
+
+    expect(response.status).toBe(400)
   })
 
   it('does not let users see or change other people\'s workouts', async () => {
