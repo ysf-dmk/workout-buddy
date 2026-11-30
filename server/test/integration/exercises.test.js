@@ -1,11 +1,78 @@
-import { describe, it, expect } from 'vitest'
-import { api, exerciseId, logWorkout, makeAdmin, register, userWithProfile } from './helpers.js'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import EmbeddedPostgres from 'embedded-postgres'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import app from '../../src/app.js'
+import { migrate } from '../../src/db/migrate.js'
+import { closePool, query } from '../../src/db/pool.js'
+import { seedExercises } from '../../src/db/seed.js'
+import { HttpError } from '../../src/lib/http.js'
+
+let userId
+let postgres
+const previousDatabaseUrl = process.env.DATABASE_URL
+
+// Auth on this branch returns Mongo IDs. Use a numeric SQL session for the workout regression.
+vi.mock('../../src/middleware/auth.js', async (importOriginal) => ({
+  ...await importOriginal(),
+  requireAuth (req, _res, next) {
+    const header = req.get('authorization')
+    if (header !== 'Bearer exercise-admin' && header !== 'Bearer exercise-user') {
+      return next(new HttpError(401, 'Authentication required'))
+    }
+    req.user = { id: userId, role: header === 'Bearer exercise-admin' ? 'admin' : 'user' }
+    next()
+  }
+}))
+
+beforeAll(async () => {
+  const port = 55000 + Math.floor(Math.random() * 5000)
+  postgres = new EmbeddedPostgres({
+    databaseDir: await mkdtemp(join(tmpdir(), 'wb-exercises-')),
+    user: 'postgres',
+    password: 'postgres',
+    port,
+    persistent: false,
+    onLog: () => {},
+    onError: () => {}
+  })
+  await postgres.initialise()
+  await postgres.start()
+  await postgres.createDatabase('exercise_test')
+  process.env.DATABASE_URL = `postgres://postgres:postgres@localhost:${port}/exercise_test`
+  await migrate()
+  await seedExercises()
+  const { rows } = await query(
+    'INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3) RETURNING id',
+    ['exercise@test.dev', 'unused', 'Exercise Tester']
+  )
+  userId = rows[0].id
+}, 120000)
+
+afterAll(async () => {
+  try {
+    await closePool()
+    await postgres?.stop()
+  } finally {
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL
+    else process.env.DATABASE_URL = previousDatabaseUrl
+  }
+}, 120000)
+
+function api (token) {
+  const client = request(app)
+  const authenticated = (method) => (path) => client[method](path).set('Authorization', `Bearer ${token}`)
+  return { get: authenticated('get'), post: authenticated('post'), put: authenticated('put'), delete: authenticated('delete') }
+}
 
 describe('Exercise library', () => {
   it('lists the seeded library and filters by muscle group, equipment and name', async () => {
-    const { token } = await register()
+    const token = 'exercise-user'
     const all = await api(token).get('/api/exercises')
 
+    expect((await request(app).get('/api/exercises')).status).toBe(401)
     expect(all.status).toBe(200)
     expect(all.body.length).toBeGreaterThanOrEqual(40)
 
@@ -26,8 +93,8 @@ describe('Exercise library', () => {
   })
 
   it('shows one exercise with its description, and 404 for unknown ids', async () => {
-    const { token } = await register()
-    const id = await exerciseId('Deadlift')
+    const token = 'exercise-user'
+    const { rows: [{ id }] } = await query('SELECT id FROM exercises WHERE name = $1', ['Deadlift'])
     const res = await api(token).get(`/api/exercises/${id}`)
 
     expect(res.status).toBe(200)
@@ -38,8 +105,8 @@ describe('Exercise library', () => {
   })
 
   it('only lets administrators add, edit and remove exercises', async () => {
-    const user = await register()
-    const admin = await makeAdmin()
+    const user = { token: 'exercise-user' }
+    const admin = { token: 'exercise-admin' }
     const body = {
       name: 'Zercher Squat',
       description: 'Hold the bar in the crook of your elbows and squat.',
@@ -74,8 +141,8 @@ describe('Exercise library', () => {
   })
 
   it('removing an exercise keeps the workouts that already used it', async () => {
-    const admin = await makeAdmin()
-    const user = await userWithProfile()
+    const admin = { token: 'exercise-admin' }
+    const user = { token: 'exercise-user' }
 
     const created = await api(admin.token).post('/api/exercises').send({
       name: 'Temp Move',
@@ -84,20 +151,33 @@ describe('Exercise library', () => {
       equipment: 'other'
     })
 
-    const done = await logWorkout(user.token, [[created.body.id, [[10, 0]]]])
+    expect(created.status).toBe(201)
+    const client = api(user.token)
+    const started = await client.post('/api/workouts').send({})
+    expect(started.status).toBe(201)
+    const workoutId = started.body.id
+    const added = await client.post(`/api/workouts/${workoutId}/exercises`).send({ exerciseId: created.body.id })
+    expect(added.status).toBe(201)
+    const entryId = added.body.exercises[0].id
+    const set = await client.post(`/api/workouts/${workoutId}/exercises/${entryId}/sets`).send({ reps: 10, weightKg: 0 })
+    expect(set.status).toBe(201)
+    expect((await client.post(`/api/workouts/${workoutId}/finish`).send({ shared: false })).status).toBe(200)
     await api(admin.token).delete(`/api/exercises/${created.body.id}`)
 
     const list = await api(user.token).get('/api/exercises?q=Temp Move')
     expect(list.body).toHaveLength(0)
+    const archived = await api(admin.token).get(`/api/exercises/${created.body.id}`)
+    expect(archived.status).toBe(200)
+    expect(archived.body.archived).toBe(true)
     expect((await api(user.token).get(`/api/exercises/${created.body.id}`)).status).toBe(404)
 
-    const workout = await api(user.token).get(`/api/workouts/${done.workout.id}`)
+    const workout = await api(user.token).get(`/api/workouts/${workoutId}`)
     expect(workout.status).toBe(200)
     expect(workout.body.exercises[0].name).toBe('Temp Move')
   })
 
   it('rejects duplicate names on create, ignoring case and archived exercises', async () => {
-    const admin = await makeAdmin()
+    const admin = { token: 'exercise-admin' }
     const body = {
       name: 'Duplicate Create Test',
       description: 'An exercise used to test duplicate names.',
@@ -138,7 +218,7 @@ describe('Exercise library', () => {
   })
 
   it('rejects renaming to another active name but allows its own or an archived name', async () => {
-    const admin = await makeAdmin()
+    const admin = { token: 'exercise-admin' }
     const body = {
       name: 'Rename Target Test',
       description: 'An exercise used to test duplicate names.',
