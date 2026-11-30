@@ -1,9 +1,11 @@
 import { config } from '../config.js'
-import { query } from '../db/pool.js'
 import { HttpError } from '../lib/http.js'
 import { personalRecord } from '../lib/progression.js'
 import { computeStreak } from '../lib/streak.js'
 import { localDate } from '../lib/time.js'
+import * as Coach from '../models/coach.model.js'
+import * as Meal from '../models/meal.model.js'
+import * as Profile from '../models/profile.model.js'
 import { exerciseSessions, trainedDates } from './history.js'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -11,18 +13,11 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export async function buildContext (user) {
   const tz = user.timezone
   const today = localDate(new Date(), tz)
-  const [profile, recent, meals] = await Promise.all([
-    query('SELECT * FROM profiles WHERE user_id = $1', [user.id]),
-    query(
-      `SELECT w.id, w.name, w.finished_at, e.id AS exercise_id, e.name AS exercise, s.reps, s.weight_kg
-       FROM workouts w JOIN workout_exercises we ON we.workout_id = w.id JOIN exercises e ON e.id = we.exercise_id
-       JOIN sets s ON s.workout_exercise_id = we.id
-       WHERE w.user_id = $1 AND w.finished_at > now() - interval '21 days' ORDER BY w.finished_at DESC, we.position, s.id`, [user.id]),
-    query(
-      `SELECT sum(calories)::int AS calories, sum(protein_g) AS protein FROM meals
-       WHERE user_id = $1 AND to_char(eaten_at AT TIME ZONE $2, 'YYYY-MM-DD') = $3`, [user.id, tz, today])
+  const [p, recent, meals] = await Promise.all([
+    Profile.findByUserId(user.id),
+    Coach.recentSets(user.id, 21),
+    Meal.dayTotals(user.id, tz, today)
   ])
-  const p = profile.rows[0]
   const lines = [`Name: ${user.display_name}. Today: ${today}. Units preference: ${user.units}.`]
   if (p) {
     lines.push(`Goal: ${p.goal.replace('_', ' ')}. Experience: ${p.experience}. Training days: ${p.training_days.map((d) => DAYS[d]).join(', ')}.`)
@@ -32,7 +27,7 @@ export async function buildContext (user) {
     lines.push('No training profile yet.')
   }
   const workouts = new Map()
-  for (const r of recent.rows) {
+  for (const r of recent) {
     if (!workouts.has(r.id)) workouts.set(r.id, { date: localDate(new Date(r.finished_at), tz), name: r.name, ex: new Map() })
     const w = workouts.get(r.id)
     if (!w.ex.has(r.exercise)) w.ex.set(r.exercise, [])
@@ -43,19 +38,18 @@ export async function buildContext (user) {
     for (const w of [...workouts.values()].slice(0, 10)) {
       lines.push(`- ${w.date}${w.name ? ` (${w.name})` : ''}: ${[...w.ex.entries()].map(([n, s]) => `${n} ${s.join(', ')}`).join('; ')}`)
     }
-    const ids = [...new Set(recent.rows.map((r) => r.exercise_id))].slice(0, 8)
+    const ids = [...new Set(recent.map((r) => r.exercise_id))].slice(0, 8)
     const prs = []
     for (const id of ids) {
       const rec = personalRecord(await exerciseSessions(user.id, id))
-      const name = recent.rows.find((r) => r.exercise_id === id).exercise
+      const name = recent.find((r) => r.exercise_id === id).exercise
       if (rec) prs.push(`${name} ${rec.weight}kg x${rec.reps}`)
     }
     if (prs.length) lines.push(`Personal records: ${prs.join('; ')}.`)
   } else {
     lines.push('No workouts logged in the last 21 days.')
   }
-  const m = meals.rows[0]
-  if (m?.calories) lines.push(`Logged today: ${m.calories} kcal, ${Math.round(m.protein || 0)} g protein.`)
+  if (meals?.calories) lines.push(`Logged today: ${meals.calories} kcal, ${Math.round(meals.protein || 0)} g protein.`)
   return lines.join('\n')
 }
 
