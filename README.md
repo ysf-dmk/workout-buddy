@@ -23,14 +23,23 @@ The app is in English and French, and lets you use kg or lb. It installs as a PW
 
 ## Stack
 
-- **API** (`server/`): Node.js and Express 5, with PostgreSQL through `pg` and plain SQL migrations. Auth uses JWT and passwords are hashed with bcrypt. Requests are validated with Zod.
+- **API** (`server/`): Node.js and Express 5. Auth uses JWT and passwords are hashed with bcrypt. Requests are validated with Zod.
+- **Database**: MongoDB Atlas through Mongoose (Lab 7, Jira epic SCRUM-61). The entities are being moved one by one from PostgreSQL (`pg` and plain SQL migrations), so until that migration is finished the API still needs the local Postgres for the entities that have not moved yet.
 - **Web app** (`client/`): React 19, Vite, React Router, TanStack Query, i18next and vite-plugin-pwa.
-- **Tests**: Vitest and Supertest against a real PostgreSQL, started automatically by `embedded-postgres`, so nothing needs to be installed. There is also a Playwright smoke test in `e2e/`.
+- **Tests**: Vitest and Supertest. They run against a throwaway in-memory MongoDB (`mongodb-memory-server`) and a real PostgreSQL started by `embedded-postgres`, so nothing needs to be installed. The tests never touch the Atlas cluster. The first run downloads a MongoDB binary (about 100 to 200 MB). There is also a Playwright smoke test in `e2e/`.
 - **CI**: GitHub Actions runs lint, tests with coverage thresholds (80 % lines, functions and statements, 70 % branches) and the client build.
 
 ## Run it locally
 
-You need Node.js 20 or newer. Use three terminals.
+You need Node.js 20 or newer and a MongoDB Atlas connection string. Use three terminals.
+
+**MongoDB Atlas (once per team).** One person creates a free cluster at https://www.mongodb.com/atlas, adds a database user and allows network access, then shares the connection string privately with the team. Each developer puts it in `server/.env`:
+
+```
+MONGO_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/workoutbuddy?retryWrites=true&w=majority
+```
+
+If the password contains special characters such as `@`, `:` or `/`, write them URL-encoded (`@` becomes `%40`), or choose a password with letters and digits only. Never commit `.env`; keep the real string in `.env` and in the `MONGO_URI` GitHub secret only. The API refuses to start without it and prints `Connected to MongoDB: workoutbuddy` when the connection works.
 
 ```bash
 # 1. Database. A real Postgres downloaded through npm, so there's nothing to install.
@@ -59,8 +68,8 @@ To turn on the AI coach, get a free key at https://aistudio.google.com/apikey, p
 
 | Where | Command | What it does |
 | --- | --- | --- |
-| server | `npm run dev` | Starts the API with auto-reload. It runs migrations and seeds the exercise library on start. |
-| server | `npm test` | Runs all API tests (62) against a temporary Postgres. |
+| server | `npm run dev` | Starts the API with auto-reload. It connects to MongoDB, runs the remaining Postgres migrations and seeds the exercise library on start. |
+| server | `npm test` | Runs all API tests against a temporary in-memory MongoDB and Postgres. |
 | server | `npm test -- --coverage` | Runs the same tests with a coverage report and thresholds. |
 | server | `npm run lint` | ESLint (Standard style). |
 | server | `npm run seed:demo` | Resets and creates the demo users and data. |
@@ -89,8 +98,8 @@ All routes are under `/api` and return JSON. Every route except register, login 
 
 ## Deploy for free
 
-1. **Database**: create a free Postgres on Neon (https://neon.tech) and copy its connection string.
-2. **API**: create a Render Web Service from `server/` (build `npm ci`, start `npm start`). Set `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN` (the web app's URL), and optionally `GEMINI_API_KEY` and `ADMIN_EMAIL`.
+1. **Database**: use the MongoDB Atlas cluster above. While entities still run on Postgres, also create a free Postgres on Neon (https://neon.tech) and copy its connection string; this step goes away once the Lab 7 migration is finished.
+2. **API**: create a Render Web Service from `server/` (build `npm ci`, start `npm start`). Set `MONGO_URI`, `DATABASE_URL` (until the migration is finished), `JWT_SECRET`, `CORS_ORIGIN` (the web app's URL), and optionally `GEMINI_API_KEY` and `ADMIN_EMAIL`.
 3. **Web app**: create a Vercel or Netlify project from `client/` (build `npm run build`, output `dist`) and set `VITE_API_URL` to the API's URL. Add a rewrite from `/*` to `/index.html` for client-side routing.
 4. **Notifications**: free hosts put the API to sleep, so schedule a daily `POST /api/jobs/daily-checks` call with the `x-job-secret` header, from GitHub Actions or cron-job.org.
 
@@ -102,7 +111,8 @@ server/
   src/routes/             One file per resource (CRUD)
   src/services/           Workout finishing, notifications, food search, coach, daily jobs
   src/lib/                Pure logic: progression rules, streaks, buddy matching, time zones
-  src/db/migrations/      SQL schema
+  src/db/mongo.js         MongoDB connection (Mongoose)
+  src/db/migrations/      SQL schema (being replaced by Mongoose models)
   test/                   Vitest + Supertest suites
 client/
   src/pages/              One file per screen
