@@ -1,24 +1,28 @@
+// Mongoose documents or lean objects of the `users` collection.
 export const publicUser = (u) => ({
-  id: u.id,
+  id: String(u.id ?? u._id),
   email: u.email,
-  displayName: u.display_name,
+  displayName: u.displayName,
   role: u.role,
   status: u.status,
   locale: u.locale,
   units: u.units,
   timezone: u.timezone,
-  ...(u.created_at && { createdAt: u.created_at })
+  ...(u.createdAt && { createdAt: u.createdAt })
 })
 
-export const profileOut = (p) => p && ({
-  goal: p.goal,
-  experience: p.experience,
-  trainingDays: p.training_days,
-  gym: p.gym,
-  buddyOptIn: p.buddy_opt_in,
-  calorieTarget: p.calorie_target,
-  updatedAt: p.updated_at
-})
+export function profileOut (p) {
+  if (!p) return null
+  return {
+    goal: p.goal,
+    experience: p.experience,
+    trainingDays: p.trainingDays,
+    gym: p.gym,
+    buddyOptIn: p.buddyOptIn,
+    calorieTarget: p.calorieTarget ?? null,
+    updatedAt: p.updatedAt
+  }
+}
 
 export const exerciseOut = (e) => ({
   id: e.id,
