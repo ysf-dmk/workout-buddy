@@ -2,11 +2,9 @@ import 'dotenv/config'
 import app from './app.js'
 import { config } from './config.js'
 import { migrate } from './db/migrate.js'
-import { connectToDb } from './db/mongo.js'
 import { seedExercises } from './db/seed.js'
 import { runDailyChecks } from './services/jobs.js'
 
-await connectToDb()
 await migrate()
 const seeded = await seedExercises()
 if (seeded) console.log(`Seeded ${seeded} exercises`)
