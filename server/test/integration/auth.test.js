@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { api, register, unique } from './helpers.js'
-import { query } from '../src/db/pool.js'
+import { api, register, unique } from '../helpers.js'
+import { query } from '../../src/db/pool.js'
 
 describe('Auth and account', () => {
   it('registers a user, returns a token and never exposes the password', async () => {
@@ -21,6 +21,13 @@ describe('Auth and account', () => {
     expect(res.status).toBe(409)
     const { rows } = await query('SELECT count(*)::int AS n FROM users WHERE email = $1', [email])
     expect(rows[0].n).toBe(1)
+  })
+
+  it('refuses to log in a suspended account', async () => {
+    const { email } = await register()
+    await query('UPDATE users SET status = \'suspended\' WHERE email = $1', [email])
+    const res = await api().post('/api/auth/login').send({ email, password: 'password123' })
+    expect(res.status).toBe(403)
   })
 
   it('validates registration fields', async () => {
