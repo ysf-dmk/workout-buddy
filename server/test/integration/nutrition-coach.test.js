@@ -1,8 +1,8 @@
 import http from 'node:http'
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
-import { api, exerciseId, logWorkout, register, userWithProfile } from './helpers.js'
-import { buildContext, systemPrompt } from '../src/services/coach.js'
-import { query } from '../src/db/pool.js'
+import { api, exerciseId, logWorkout, register, userWithProfile } from '../helpers.js'
+import { buildContext, systemPrompt } from '../../src/services/coach.js'
+import { query } from '../../src/db/pool.js'
 
 let foodServer
 let foodMode = 'ok'
