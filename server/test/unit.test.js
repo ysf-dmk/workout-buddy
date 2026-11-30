@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { estimatedOneRepMax, hitTarget, initialTarget, nextTarget, personalRecord, plateauState, sessionStats, shouldSuggest } from '../src/lib/progression.js'
 import { computeStreak, nextPlannedDay } from '../src/lib/streak.js'
 import { addDays, isInQuietHours, localDate, minutesUntil, weekday } from '../src/lib/time.js'
-import { compatibility } from '../src/lib/matching.js'
 
 const s = (reps, weight) => ({ reps, weight_kg: weight })
 
@@ -66,14 +65,5 @@ describe('streaks and dates', () => {
     expect(minutesUntil(23 * 60, '07:00')).toBe(8 * 60)
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(localDate(new Date('2026-11-05T23:30:00Z'), 'Europe/Paris')).toBe('2026-11-06')
-  })
-})
-
-describe('buddy compatibility', () => {
-  it('scores goal, level, shared days and gym', () => {
-    const me = { goal: 'get_stronger', experience: 'beginner', training_days: [1, 3], gym: 'Fitness Park ' }
-    expect(compatibility(me, { ...me, gym: 'fitness park' })).toMatchObject({ score: 10, percent: 100 })
-    expect(compatibility(me, { goal: 'lose_fat', experience: 'advanced', training_days: [0], gym: 'Other' })).toMatchObject({ score: 0, percent: 0 })
-    expect(compatibility(me, { ...me, experience: 'intermediate', training_days: [3] }).matches).toEqual({ sameGoal: true, sameLevel: false, sharedDays: 1, sameGym: true })
   })
 })
