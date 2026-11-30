@@ -1,7 +1,6 @@
 import request from 'supertest'
 import app from '../src/app.js'
 import { query } from '../src/db/pool.js'
-import User from '../src/models/user.model.js'
 
 let counter = 0
 export const unique = (prefix = 'user') => `${prefix}${Date.now().toString(36)}${process.pid}${counter++}`
@@ -24,7 +23,7 @@ export async function userWithProfile (profile = {}, overrides = {}) {
 
 export async function makeAdmin () {
   const u = await register({ displayName: 'Admin' })
-  await User.updateOne({ _id: u.user.id }, { role: 'admin' })
+  await query('UPDATE users SET role = \'admin\' WHERE id = $1', [u.user.id])
   return u
 }
 
