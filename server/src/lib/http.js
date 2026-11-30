@@ -18,16 +18,6 @@ export function parse (schema, data) {
   return result.data
 }
 
-const OBJECT_ID = /^[a-f\d]{24}$/i
-
-export const isObjectId = (value) => typeof value === 'string' && OBJECT_ID.test(value)
-
-// For MongoDB ids. An id that cannot exist is a 404, exactly like an unknown one.
-export function objectIdParam (value) {
-  if (!isObjectId(value)) throw notFound()
-  return value
-}
-
 export function idParam (value) {
   const id = Number(value)
   if (!Number.isInteger(id) || id <= 0) throw notFound()

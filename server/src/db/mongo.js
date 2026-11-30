@@ -1,11 +1,10 @@
 import mongoose from 'mongoose'
 import { config } from '../config.js'
 
-export async function connectToDb (uri = config.mongoUri, options = {}) {
+export async function connectToDb (uri = config.mongoUri) {
   if (!uri) throw new Error('MONGO_URI is not set')
   if (mongoose.connection.readyState === 1) return mongoose.connection
-  await mongoose.connect(uri, options)
-  await mongoose.syncIndexes()
+  await mongoose.connect(uri)
   console.log(`Connected to MongoDB: ${mongoose.connection.name}`)
   return mongoose.connection
 }
