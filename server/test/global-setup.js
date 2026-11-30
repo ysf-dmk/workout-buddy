@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 let server
+let mongoServer
 
 export async function setup () {
   process.env.NODE_ENV = 'test'
@@ -18,6 +19,13 @@ export async function setup () {
     await server.createDatabase('workout_buddy_test')
     process.env.TEST_DATABASE_URL = `postgres://postgres:postgres@localhost:${port}/workout_buddy_test`
   }
+  if (process.env.TEST_MONGO_URI) {
+    process.env.MONGO_URI = process.env.TEST_MONGO_URI
+  } else {
+    const { MongoMemoryServer } = await import('mongodb-memory-server')
+    mongoServer = await MongoMemoryServer.create()
+    process.env.MONGO_URI = mongoServer.getUri('workout_buddy_test')
+  }
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
   const { migrate } = await import('../src/db/migrate.js')
   const { seedExercises } = await import('../src/db/seed.js')
@@ -29,4 +37,5 @@ export async function setup () {
 
 export async function teardown () {
   if (server) await server.stop()
+  if (mongoServer) await mongoServer.stop()
 }
