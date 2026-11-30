@@ -1,22 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import { profileOut, publicUser } from '../../src/lib/serialize.js'
-import { isObjectId } from '../../src/lib/http.js'
 
 describe('serializers', () => {
-  it('publicUser exposes a string id and no secrets', () => {
-    const out = publicUser({ _id: { toString: () => 'abc' }, email: 'a@b.c', displayName: 'A', passwordHash: 'secret', role: 'user' })
-    expect(typeof out.id).toBe('string')
-    expect(JSON.stringify(out)).not.toContain('secret')
+  it('publicUser renames columns and never exposes the password hash', () => {
+    const out = publicUser({ id: 1, email: 'a@b.c', display_name: 'A', password_hash: 'secret', role: 'user', status: 'active', locale: 'en', units: 'metric', timezone: 'Europe/Paris' })
+    expect(out).toEqual({ id: 1, email: 'a@b.c', displayName: 'A', role: 'user', status: 'active', locale: 'en', units: 'metric', timezone: 'Europe/Paris' })
   })
 
-  it('profileOut returns null without a profile and defaults the calorie target to null', () => {
-    expect(profileOut(undefined)).toBeNull()
-    expect(profileOut({ goal: 'stay_fit', experience: 'beginner', trainingDays: [1], gym: 'Home' }).calorieTarget).toBeNull()
+  it('publicUser includes createdAt only when known', () => {
+    const date = new Date('2026-01-01T00:00:00Z')
+    expect(publicUser({ id: 1, created_at: date }).createdAt).toBe(date)
   })
 
-  it('isObjectId accepts 24 hex characters only', () => {
-    expect(isObjectId('507f1f77bcf86cd799439011')).toBe(true)
-    expect(isObjectId('123')).toBe(false)
-    expect(isObjectId(42)).toBe(false)
+  it('profileOut maps a profile row, and returns nothing when there is none', () => {
+    const row = { goal: 'stay_fit', experience: 'beginner', training_days: [1], gym: 'Home', buddy_opt_in: true, calorie_target: 2200, updated_at: 'now' }
+    expect(profileOut(row)).toEqual({ goal: 'stay_fit', experience: 'beginner', trainingDays: [1], gym: 'Home', buddyOptIn: true, calorieTarget: 2200, updatedAt: 'now' })
+    expect(profileOut(undefined)).toBeUndefined()
   })
 })

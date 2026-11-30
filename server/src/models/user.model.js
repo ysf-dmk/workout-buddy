@@ -1,38 +1,50 @@
-import mongoose from 'mongoose'
+import { query } from '../db/pool.js'
 
-export const GOALS = ['build_muscle', 'lose_fat', 'get_stronger', 'stay_fit']
-export const EXPERIENCES = ['beginner', 'intermediate', 'advanced']
+// All SQL for the users table lives here. Controllers never write SQL.
 
-// The training profile lives inside the user document (replaces the old `profiles` table).
-const profileSchema = new mongoose.Schema({
-  goal: { type: String, enum: GOALS, required: true },
-  experience: { type: String, enum: EXPERIENCES, required: true },
-  trainingDays: { type: [Number], required: true },
-  gym: { type: String, required: true, trim: true },
-  buddyOptIn: { type: Boolean, default: false },
-  calorieTarget: { type: Number, default: null },
-  updatedAt: { type: Date, default: Date.now }
-}, { _id: false })
+// Returns the new row, or null when the email is already registered.
+export async function createUser ({ email, passwordHash, displayName, role, locale, timezone }) {
+  const { rows } = await query(
+    `INSERT INTO users (email, password_hash, display_name, role, locale, timezone)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING RETURNING *`,
+    [email, passwordHash, displayName, role, locale, timezone]
+  )
+  return rows[0] ?? null
+}
 
-// Replaces the old `notification_settings` table. The Notifications story reads and writes it.
-const notificationSettingsSchema = new mongoose.Schema({
-  enabled: { type: Boolean, default: true },
-  maxPerDay: { type: Number, default: 3, min: 1, max: 10 },
-  quietStart: { type: String, default: '22:00' },
-  quietEnd: { type: String, default: '08:00' }
-}, { _id: false })
+export async function findByEmail (email) {
+  const { rows } = await query('SELECT * FROM users WHERE email = $1', [email])
+  return rows[0] ?? null
+}
 
-const userSchema = new mongoose.Schema({
-  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  passwordHash: { type: String, required: true, select: false },
-  displayName: { type: String, required: true, trim: true },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
-  status: { type: String, enum: ['active', 'suspended'], default: 'active' },
-  locale: { type: String, enum: ['en', 'fr'], default: 'en' },
-  units: { type: String, enum: ['metric', 'imperial'], default: 'metric' },
-  timezone: { type: String, default: 'Europe/Paris' },
-  profile: { type: profileSchema, default: undefined },
-  notificationSettings: { type: notificationSettingsSchema, default: () => ({}) }
-}, { timestamps: true })
+// The columns requireAuth puts on req.user (never the password hash).
+export async function findSessionUser (id) {
+  const { rows } = await query('SELECT id, email, display_name, role, status, locale, units, timezone, created_at FROM users WHERE id = $1', [id])
+  return rows[0] ?? null
+}
 
-export default mongoose.model('User', userSchema, 'users')
+export async function findPasswordHash (id) {
+  const { rows } = await query('SELECT password_hash FROM users WHERE id = $1', [id])
+  return rows[0]?.password_hash ?? null
+}
+
+// Only the fields that are given are changed.
+export async function updateUser (id, { displayName, locale, units, timezone }) {
+  const { rows } = await query(
+    `UPDATE users SET display_name = COALESCE($2, display_name), locale = COALESCE($3, locale),
+       units = COALESCE($4, units), timezone = COALESCE($5, timezone)
+     WHERE id = $1 RETURNING *`,
+    [id, displayName, locale, units, timezone]
+  )
+  return rows[0] ?? null
+}
+
+export async function setPasswordHash (id, passwordHash) {
+  await query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, passwordHash])
+}
+
+// Everything the user owns is deleted by ON DELETE CASCADE.
+export async function deleteUser (id) {
+  const { rowCount } = await query('DELETE FROM users WHERE id = $1', [id])
+  return rowCount > 0
+}

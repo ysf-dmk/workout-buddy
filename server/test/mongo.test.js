@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { getDb } from '../src/db/mongo.js'
-import { clearTestDb } from './mongo-helpers.js'
+import { connectTestDb, clearTestDb, disconnectTestDb } from './mongo-helpers.js'
 
 describe('MongoDB connection', () => {
+  beforeAll(connectTestDb)
+  afterAll(disconnectTestDb)
   beforeEach(clearTestDb)
 
-  it('connects to a per-file test database', () => {
-    expect(getDb().databaseName).toMatch(/^wb_test_/)
+  it('connects to the test database', () => {
+    expect(getDb().databaseName).toBe('workout_buddy_test')
   })
 
   it('writes and reads a document', async () => {

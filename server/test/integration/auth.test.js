@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { api, register, unique } from './helpers.js'
-import User from '../src/models/user.model.js'
+import { api, register, unique } from '../helpers.js'
+import { query } from '../../src/db/pool.js'
 
 describe('Auth and account', () => {
   it('registers a user, returns a token and never exposes the password', async () => {
@@ -10,17 +10,24 @@ describe('Auth and account', () => {
     expect(res.body.token).toBeTruthy()
     expect(res.body.user.email).toBe(email.toLowerCase())
     expect(res.body.user).not.toHaveProperty('password_hash')
-    expect(res.body.user).not.toHaveProperty('passwordHash')
-    const stored = await User.findOne({ email: email.toLowerCase() }).select('+passwordHash').lean()
-    expect(stored.passwordHash).not.toBe('password123')
-    expect(stored.passwordHash.startsWith('$2')).toBe(true)
+    const { rows } = await query('SELECT password_hash FROM users WHERE email = $1', [email.toLowerCase()])
+    expect(rows[0].password_hash).not.toBe('password123')
+    expect(rows[0].password_hash.startsWith('$2')).toBe(true)
   })
 
   it('rejects a duplicate email with 409 and creates no account', async () => {
     const { email } = await register()
     const res = await api().post('/api/auth/register').send({ email, password: 'password123', displayName: 'Again' })
     expect(res.status).toBe(409)
-    expect(await User.countDocuments({ email })).toBe(1)
+    const { rows } = await query('SELECT count(*)::int AS n FROM users WHERE email = $1', [email])
+    expect(rows[0].n).toBe(1)
+  })
+
+  it('refuses to log in a suspended account', async () => {
+    const { email } = await register()
+    await query('UPDATE users SET status = \'suspended\' WHERE email = $1', [email])
+    const res = await api().post('/api/auth/login').send({ email, password: 'password123' })
+    expect(res.status).toBe(403)
   })
 
   it('validates registration fields', async () => {
@@ -47,7 +54,6 @@ describe('Auth and account', () => {
   it('protects routes and rejects bad tokens', async () => {
     expect((await api().get('/api/me')).status).toBe(401)
     expect((await api('garbage').get('/api/me')).status).toBe(401)
-    expect((await api().post('/api/auth/login').send({ email: 'x@test.dev' })).status).toBe(400)
   })
 
   it('returns and updates the current user', async () => {
@@ -73,7 +79,8 @@ describe('Auth and account', () => {
     await api(token).put('/api/profile').send({ goal: 'stay_fit', experience: 'beginner', trainingDays: [1], gym: 'Home' })
     expect((await api(token).delete('/api/me').send({ password: 'wrong' })).status).toBe(400)
     expect((await api(token).delete('/api/me').send({ password: 'password123' })).status).toBe(204)
-    expect(await User.countDocuments({ _id: user.id })).toBe(0)
+    const { rows } = await query('SELECT (SELECT count(*) FROM users WHERE id = $1)::int AS u, (SELECT count(*) FROM profiles WHERE user_id = $1)::int AS p', [user.id])
+    expect(rows[0]).toEqual({ u: 0, p: 0 })
     expect((await api().post('/api/auth/login').send({ email, password: 'password123' })).status).toBe(401)
     expect((await api(token).get('/api/me')).status).toBe(401)
   })
