@@ -35,6 +35,10 @@ describe('Buddy system', () => {
     const a = await userWithProfile({ gym: g }, { displayName: 'Alice' })
     const b = await userWithProfile({ gym: g }, { displayName: 'Bob' })
     const c = await userWithProfile({ gym: g })
+    // This test checks immediate delivery, independent of the time of day.
+    const settings = { enabled: true, maxPerDay: 3, quietStart: '00:00', quietEnd: '00:00' }
+    await api(a.token).put('/api/notifications/settings').send(settings)
+    await api(b.token).put('/api/notifications/settings').send(settings)
     expect((await api(a.token).post('/api/buddies/requests').send({ toUserId: a.user.id })).status).toBe(400)
     const req = await api(a.token).post('/api/buddies/requests').send({ toUserId: b.user.id })
     expect(req.status).toBe(201)

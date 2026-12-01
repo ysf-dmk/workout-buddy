@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { api, backdate, exerciseId, logWorkout, register, userWithProfile } from './helpers.js'
-import { query } from '../src/db/pool.js'
-import { notify } from '../src/services/notify.js'
-import { runDailyChecks } from '../src/services/jobs.js'
+import { api, backdate, exerciseId, logWorkout, register, userWithProfile } from '../helpers.js'
+import { query } from '../../src/db/pool.js'
+import { notify } from '../../src/services/notify.js'
+import { runDailyChecks } from '../../src/services/jobs.js'
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
