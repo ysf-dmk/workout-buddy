@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { api, backdate, exerciseId, logWorkout, register, userWithProfile } from './helpers.js'
+import { api, backdate, exerciseId, logWorkout, register, userWithProfile } from '../helpers.js'
 
 describe('Workout logging', () => {
   it('starts an empty workout, adds exercises and logs, edits and removes sets', async () => {
