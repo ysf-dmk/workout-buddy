@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types'
+
 export default function Logo ({ size = 30 }) {
   return (
     <svg width={size} height={size} viewBox='0 0 32 32' aria-hidden>
@@ -7,3 +9,5 @@ export default function Logo ({ size = 30 }) {
     </svg>
   )
 }
+
+Logo.propTypes = { size: PropTypes.number }

@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import PropTypes from 'prop-types'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from '../auth/AuthContext.jsx'
+import useAuthForm from '../hooks/useAuthForm.js'
 import { errorText, Field, Seg } from '../components/ui.jsx'
 import Logo from '../components/Logo.jsx'
 
@@ -48,26 +48,7 @@ export function Welcome () {
 
 function AuthForm ({ mode }) {
   const { t } = useTranslation()
-  const auth = useAuth()
-  const navigate = useNavigate()
-  const [form, setForm] = useState({ email: '', password: '', displayName: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const fieldErr = (f) => error?.details?.find((d) => d.field === f)?.message
-  const submit = async (e) => {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      const me = mode === 'login' ? await auth.login(form.email, form.password) : await auth.register(form)
-      navigate(me?.profile ? '/' : '/onboarding', { replace: true })
-    } catch (err) {
-      setError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { form, set, submit, busy, error, fieldError: fieldErr } = useAuthForm(mode)
   const isLogin = mode === 'login'
   return (
     <div className='auth'>
@@ -99,6 +80,8 @@ function AuthForm ({ mode }) {
     </div>
   )
 }
+
+AuthForm.propTypes = { mode: PropTypes.oneOf(['login', 'register']).isRequired }
 
 export const Login = () => <AuthForm mode='login' />
 export const Register = () => <AuthForm mode='register' />

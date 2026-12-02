@@ -2,33 +2,21 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
-import { del, patch, put } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { Field, PageHead, Seg, Sheet, errorText, useToast } from '../components/ui.jsx'
+import { Field, PageHead, Seg, Sheet, useToast } from '../components/ui.jsx'
+import { DeleteAccountForm, PasswordForm } from '../components/AccountForms.jsx'
+import useAccount from '../hooks/useAccount.js'
 import ProfileForm from '../components/ProfileForm.jsx'
 import NotificationSettings from '../components/NotificationSettings.jsx'
 
 export default function Settings () {
-  const { t, i18n } = useTranslation()
-  const { user, setUser, logout, profile } = useAuth()
+  const { t } = useTranslation()
+  const { user, logout, profile } = useAuth()
   const qc = useQueryClient()
   const toast = useToast()
   const [sheet, setSheet] = useState(null)
   const [name, setName] = useState(user.displayName)
-  const [pw, setPw] = useState({ currentPassword: '', newPassword: '' })
-  const [delPw, setDelPw] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const update = async (body) => {
-    try {
-      const res = await patch('/me', body)
-      setUser(res.user)
-      if (body.locale) i18n.changeLanguage(body.locale)
-      if (body.units) qc.invalidateQueries()
-      toast(t('settings.saved'))
-    } catch (err) { toast(errorText(err, t), 'error') }
-  }
-  const guarded = async (fn) => { setBusy(true); try { await fn() } catch (err) { toast(errorText(err, t), 'error') } finally { setBusy(false) } }
+  const { busy, updateAccount: update, changePassword, deleteAccount } = useAccount()
 
   return (
     <div className='page'>
@@ -65,20 +53,12 @@ export default function Settings () {
       {sheet === 'notifications' && <Sheet title={t('notifications.settings')} onClose={() => setSheet(null)}><NotificationSettings onSaved={() => setSheet(null)} /></Sheet>}
       {sheet === 'password' && (
         <Sheet title={t('settings.password')} onClose={() => setSheet(null)}>
-          <form className='stack' style={{ '--gap': '16px' }} onSubmit={(e) => { e.preventDefault(); guarded(async () => { await put('/me/password', pw); toast(t('settings.passwordChanged')); setPw({ currentPassword: '', newPassword: '' }); setSheet(null) }) }}>
-            <Field label={t('settings.currentPassword')}><input className='input' type='password' autoComplete='current-password' value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></Field>
-            <Field label={t('settings.newPassword')} hint={t('auth.passwordHint')}><input className='input' type='password' autoComplete='new-password' value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></Field>
-            <button className='btn block' disabled={busy || pw.newPassword.length < 8 || !pw.currentPassword}>{t('common.save')}</button>
-          </form>
+          <PasswordForm busy={busy} onSubmit={async (body) => { if (await changePassword(body)) setSheet(null) }} />
         </Sheet>
       )}
       {sheet === 'delete' && (
         <Sheet title={t('settings.deleteAccount')} onClose={() => setSheet(null)}>
-          <form className='stack' style={{ '--gap': '16px' }} onSubmit={(e) => { e.preventDefault(); guarded(async () => { await del('/me', { password: delPw }); toast(t('settings.deleted')); logout() }) }}>
-            <p className='muted'>{t('settings.deleteHint')}</p>
-            <Field label={t('settings.deleteConfirm')}><input className='input' type='password' autoComplete='current-password' value={delPw} onChange={(e) => setDelPw(e.target.value)} /></Field>
-            <button className='btn dark block' disabled={busy || !delPw}>{t('settings.deleteAccount')}</button>
-          </form>
+          <DeleteAccountForm busy={busy} onSubmit={deleteAccount} />
         </Sheet>
       )}
     </div>

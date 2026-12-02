@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
 import { Bell, ChevronRight, Play, Plus, TriangleAlert, Users } from 'lucide-react'
-import { get } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { exName, useActiveWorkout, useBuddy, useStartWorkout, useSuggestions, useSummary } from '../lib/hooks.js'
+import { exName } from '../lib/hooks.js'
+import useToday from '../hooks/useToday.js'
 import { fmtDay } from '../lib/dates.js'
 import { fmtNum, fmtVolume } from '../lib/units.js'
 import WeekBar from '../components/WeekBar.jsx'
@@ -14,23 +13,11 @@ import { Ring } from '../components/charts.jsx'
 import { ErrorState, Loading } from '../components/ui.jsx'
 import { useUnread } from '../components/AppShell.jsx'
 
-function useFreshPlate () {
-  const [fresh] = useState(() => { try { const v = sessionStorage.getItem('wb_fresh'); sessionStorage.removeItem('wb_fresh'); return v } catch { return null } })
-  return fresh
-}
-
 export default function Today () {
   const { t, i18n } = useTranslation()
   const L = i18n.language
   const { user, units } = useAuth()
-  const summary = useSummary()
-  const active = useActiveWorkout()
-  const suggestions = useSuggestions()
-  const buddy = useBuddy()
-  const food = useQuery({ queryKey: ['nutrition', 'day'], queryFn: () => get('/nutrition/day') })
-  const exercises = useQuery({ queryKey: ['progress', 'exercises'], queryFn: () => get('/progress/exercises') })
-  const start = useStartWorkout()
-  const fresh = useFreshPlate()
+  const { summary, active, suggestions, buddy, food, exercises, start, fresh } = useToday()
   const unread = useUnread()
   useEffect(() => { document.title = `${t('nav.today')} · Workout Buddy` }, [t])
 

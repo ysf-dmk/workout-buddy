@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import i18n from '../i18n/index.js'
@@ -53,5 +54,7 @@ export function AuthProvider ({ children }) {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
+
+AuthProvider.propTypes = { children: PropTypes.node }
 
 export const useAuth = () => useContext(AuthContext)

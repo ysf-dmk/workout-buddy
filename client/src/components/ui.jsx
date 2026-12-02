@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -157,3 +158,71 @@ export function useFormError () {
   const fieldError = (name) => error?.details?.find((d) => d.field === name)?.message
   return { error, setError, message: error && !error.details ? errorText(error, t) : error?.details ? null : null, fieldError, text: errorText(error, t) }
 }
+
+ToastProvider.propTypes = { children: PropTypes.node }
+
+Sheet.propTypes = {
+  title: PropTypes.node.isRequired,
+  onClose: PropTypes.func.isRequired,
+  children: PropTypes.node,
+  labelledBy: PropTypes.string
+}
+
+Confirm.propTypes = {
+  title: PropTypes.node.isRequired,
+  body: PropTypes.node,
+  confirmLabel: PropTypes.node.isRequired,
+  danger: PropTypes.bool,
+  onConfirm: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+  busy: PropTypes.bool
+}
+
+ErrorState.propTypes = {
+  error: PropTypes.shape({ status: PropTypes.number, message: PropTypes.string }),
+  onRetry: PropTypes.func
+}
+
+Empty.propTypes = {
+  icon: PropTypes.elementType,
+  children: PropTypes.node,
+  action: PropTypes.node
+}
+
+PageHead.propTypes = {
+  title: PropTypes.node.isRequired,
+  back: PropTypes.string,
+  children: PropTypes.node
+}
+
+Field.propTypes = {
+  label: PropTypes.node.isRequired,
+  hint: PropTypes.node,
+  error: PropTypes.node,
+  children: PropTypes.node
+}
+
+Switch.propTypes = {
+  checked: PropTypes.bool.isRequired,
+  onChange: PropTypes.func.isRequired,
+  label: PropTypes.node.isRequired,
+  hint: PropTypes.node
+}
+
+Stepper.propTypes = {
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  onChange: PropTypes.func.isRequired,
+  step: PropTypes.number,
+  min: PropTypes.number,
+  label: PropTypes.string,
+  inputMode: PropTypes.string
+}
+
+Seg.propTypes = {
+  options: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired, label: PropTypes.node.isRequired })).isRequired,
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onChange: PropTypes.func.isRequired,
+  label: PropTypes.string
+}
+
+PlateDot.propTypes = { muscle: PropTypes.string.isRequired }
