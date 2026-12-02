@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import PropTypes from 'prop-types'
 import { TrendingUp } from 'lucide-react'
-import { post } from '../lib/api.js'
+import { useSuggestionActions } from '../hooks/useSuggestions.js'
 import { fromDisplay, toDisplay, unitLabel, fmtNum } from '../lib/units.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { exName } from '../lib/hooks.js'
@@ -11,26 +11,27 @@ import { errorText, Sheet, Stepper, useToast } from './ui.jsx'
 export default function SuggestionCard ({ s }) {
   const { t, i18n } = useTranslation()
   const { units } = useAuth()
-  const qc = useQueryClient()
   const toast = useToast()
   const [adjust, setAdjust] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { accept, dismiss, loading: busy } = useSuggestionActions(s.id)
   const [w, setW] = useState(String(toDisplay(s.suggested.weightKg, units)))
   const [r, setR] = useState(String(s.suggested.reps))
   const L = i18n.language
   const show = (x) => (x.weightKg > 0 ? `${x.sets ? `${x.sets}×` : ''}${x.reps} @ ${fmtNum(toDisplay(x.weightKg, units), L)} ${unitLabel(units)}` : `${x.sets ? `${x.sets}×` : ''}${x.reps} ${t('common.reps')}`)
 
   const act = async (path, body, msg) => {
-    setBusy(true)
     try {
-      await post(`/suggestions/${s.id}/${path}`, body)
-      qc.invalidateQueries({ queryKey: ['suggestions'] })
-      qc.invalidateQueries({ queryKey: ['progress'] })
+      if (path === 'dismiss') {
+        await dismiss()
+      } else {
+        await accept(body)
+      }
+
       toast(msg)
       setAdjust(false)
     } catch (err) {
       toast(errorText(err, t), 'error')
-    } finally { setBusy(false) }
+    }
   }
 
   return (
@@ -63,4 +64,25 @@ export default function SuggestionCard ({ s }) {
       )}
     </div>
   )
+}
+
+
+SuggestionCard.propTypes = {
+  s: PropTypes.shape({
+    id: PropTypes.oneOfType([
+      PropTypes.string,
+      PropTypes.number
+    ]).isRequired,
+    name: PropTypes.string.isRequired,
+    nameFr: PropTypes.string,
+    current: PropTypes.shape({
+      sets: PropTypes.number,
+      weightKg: PropTypes.number,
+      reps: PropTypes.number
+    }).isRequired,
+    suggested: PropTypes.shape({
+      weightKg: PropTypes.number.isRequired,
+      reps: PropTypes.number.isRequired
+    }).isRequired
+  }).isRequired
 }

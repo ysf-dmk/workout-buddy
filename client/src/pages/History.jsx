@@ -1,21 +1,26 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import PropTypes from 'prop-types'
 import { ChevronRight, Dumbbell, Lock, Trophy, TrendingUp, Users } from 'lucide-react'
-import { del, get, post } from '../lib/api.js'
+import {
+  useWorkouts,
+  useWorkoutDetail,
+  useDeleteWorkout,
+  useSaveWorkoutTemplate
+} from '../hooks/useWorkouts.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { exName } from '../lib/hooks.js'
 import { fmtDate, fmtTime } from '../lib/dates.js'
 import { fmtNum, fmtVolume, toDisplay, unitLabel } from '../lib/units.js'
 import { Confirm, Empty, ErrorState, Field, Loading, PageHead, Sheet, errorText, useToast } from '../components/ui.jsx'
 import WorkoutView from '../components/WorkoutView.jsx'
+import WorkoutRow from '../components/WorkoutRow.jsx'
 
 export function History () {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { units } = useAuth()
-  const L = i18n.language
-  const q = useQuery({ queryKey: ['workouts'], queryFn: () => get('/workouts?limit=100') })
+  const q = useWorkouts()
   return (
     <div className='page'>
       <PageHead title={t('history.title')} back='/train' />
@@ -28,20 +33,7 @@ export function History () {
             : (
               <ul className='list panel tight'>
                 {q.data.map((w) => (
-                  <li key={w.id}>
-                    <Link to={`/history/${w.id}`} className='list-row'>
-                      <span className='grow stack' style={{ '--gap': '3px' }}>
-                        <span className='row spread'><span className='title'>{w.name || t('workout.untitled')}</span><span className='muted small'>{fmtDate(w.finishedAt, L)}</span></span>
-                        <span className='muted small' style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.exerciseNames.join(', ')}</span>
-                        <span className='row small' style={{ '--gap': '14px' }}>
-                          <span>{t('workout.setsCount', { count: w.setCount })}</span>
-                          <span>{fmtVolume(w.volumeKg, units, L)}</span>
-                          <span>{t('workout.duration', { count: w.durationMin })}</span>
-                        </span>
-                      </span>
-                      <ChevronRight size={18} aria-hidden />
-                    </Link>
-                  </li>
+                  <WorkoutRow key={w.id} workout={w} units={units} />
                 ))}
               </ul>
               )}
@@ -52,15 +44,19 @@ export function History () {
 function SaveTemplate ({ workout, onClose }) {
   const { t } = useTranslation()
   const toast = useToast()
-  const qc = useQueryClient()
   const [name, setName] = useState(workout.name || '')
-  const [busy, setBusy] = useState(false)
+  const { saveTemplate, loading: busy } = useSaveWorkoutTemplate()
   return (
     <Sheet title={t('workout.saveTemplate')} onClose={onClose}>
       <form className='stack' style={{ '--gap': '16px' }} onSubmit={async (e) => {
         e.preventDefault()
-        setBusy(true)
-        try { await post(`/templates/from-workout/${workout.id}`, { name: name.trim() }); qc.invalidateQueries({ queryKey: ['templates'] }); toast(t('workout.templateSaved')); onClose() } catch (err) { toast(errorText(err, t), 'error'); setBusy(false) }
+        try {
+          await saveTemplate({ id: workout.id, name: name.trim() })
+          toast(t('workout.templateSaved'))
+          onClose()
+        } catch (err) {
+          toast(errorText(err, t), 'error')
+        }
       }}>
         <Field label={t('train.templateName')}><input className='input' value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
         <button className='btn block' disabled={busy || !name.trim()}>{t('common.save')}</button>
@@ -89,8 +85,9 @@ export function WorkoutDetail () {
   const { id } = useParams()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const qc = useQueryClient()
-  const q = useQuery({ queryKey: ['workout', id], queryFn: () => get(`/workouts/${id}`) })
+  const toast = useToast()
+  const q = useWorkoutDetail(id)
+  const { deleteWorkout, loading: deleting } = useDeleteWorkout()
   const [tpl, setTpl] = useState(false)
   const [confirm, setConfirm] = useState(false)
   if (q.isLoading) return <Loading />
@@ -108,7 +105,15 @@ export function WorkoutDetail () {
       </div>
       {tpl && <SaveTemplate workout={w} onClose={() => setTpl(false)} />}
       {confirm && <Confirm title={t('history.deleteConfirm')} confirmLabel={t('common.delete')} onClose={() => setConfirm(false)}
-        onConfirm={async () => { await del(`/workouts/${w.id}`); qc.invalidateQueries(); navigate('/history', { replace: true }) }} />}
+        busy={deleting}
+        onConfirm={async () => {
+          try {
+            await deleteWorkout(w.id)
+            navigate('/history', { replace: true })
+          } catch (err) {
+            toast(errorText(err, t), 'error')
+          }
+        }} />}
     </div>
   )
 }
@@ -119,7 +124,7 @@ export function WorkoutSummary () {
   const { units } = useAuth()
   const L = i18n.language
   const { state } = useLocation()
-  const q = useQuery({ queryKey: ['workout', id], queryFn: () => get(`/workouts/${id}`), enabled: !state })
+  const q = useWorkoutDetail(id, !state?.workout)
   const [tpl, setTpl] = useState(false)
   const w = state?.workout || q.data
   if (!w) return q.error ? <ErrorState error={q.error} /> : <Loading />
@@ -160,4 +165,23 @@ export function WorkoutSummary () {
       {tpl && <SaveTemplate workout={w} onClose={() => setTpl(false)} />}
     </div>
   )
+}
+
+
+SaveTemplate.propTypes = {
+  workout: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string
+  }).isRequired,
+  onClose: PropTypes.func.isRequired
+}
+
+Header.propTypes = {
+  w: PropTypes.shape({
+    finishedAt: PropTypes.string,
+    startedAt: PropTypes.string.isRequired,
+    durationMin: PropTypes.number,
+    setCount: PropTypes.number.isRequired,
+    volumeKg: PropTypes.number.isRequired
+  }).isRequired
 }

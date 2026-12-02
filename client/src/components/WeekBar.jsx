@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
 import { addDays, weekdayNames, weekdayOf } from '../lib/dates.js'
 
@@ -56,4 +57,14 @@ export default function WeekBar ({ today, trainingDays = [], trained = [], fresh
       </div>
     </div>
   )
+}
+
+
+
+WeekBar.propTypes = {
+  today: PropTypes.string.isRequired,
+  trainingDays: PropTypes.arrayOf(PropTypes.number),
+  trained: PropTypes.arrayOf(PropTypes.string),
+  fresh: PropTypes.string,
+  joined: PropTypes.string
 }
