@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { api, makeAdmin, register, userWithProfile } from './helpers.js'
+import { api, makeAdmin, register, userWithProfile } from '../helpers.js'
 
 describe('Administration', () => {
   it('is only reachable by administrators', async () => {
