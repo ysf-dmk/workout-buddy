@@ -1,28 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, ExternalLink, LineChart as LineIcon, Plus, Search } from 'lucide-react'
-import { get, post } from '../lib/api.js'
-import { exName, useActiveWorkout, useExercises } from '../lib/hooks.js'
+import { ExternalLink, LineChart as LineIcon, Plus, Search } from 'lucide-react'
+import { useActiveWorkout } from '../lib/hooks.js'
+import { exName, useAddExerciseToWorkout, useExercise, useFilteredExercises } from '../hooks/useExercises.js'
 import { ErrorState, Loading, PageHead, PlateDot, errorText, useToast } from '../components/ui.jsx'
 import { MUSCLES } from '../components/ExercisePicker.jsx'
+import ExerciseRow from '../components/ExerciseRow.jsx'
 
 const EQUIPMENT = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'other']
 
 export function Library () {
   const { t, i18n } = useTranslation()
-  const L = i18n.language
-  const q = useExercises()
   const [search, setSearch] = useState('')
   const [muscle, setMuscle] = useState(null)
   const [equipment, setEquipment] = useState(null)
-  const list = useMemo(() => {
-    const n = search.trim().toLowerCase()
-    return (q.data || []).filter((e) => (!muscle || e.muscleGroup === muscle) && (!equipment || e.equipment === equipment) &&
-      (!n || e.name.toLowerCase().includes(n) || (e.nameFr || '').toLowerCase().includes(n)))
-      .sort((a, b) => exName(a, L).localeCompare(exName(b, L)))
-  }, [q.data, search, muscle, equipment, L])
+  const { list, isLoading, error, refetch } = useFilteredExercises({ search, muscle, equipment, language: i18n.language })
   return (
     <div className='page'>
       <PageHead title={t('library.title')} />
@@ -39,10 +32,10 @@ export function Library () {
           {EQUIPMENT.map((m) => <button key={m} className='chip' aria-pressed={equipment === m} onClick={() => setEquipment(equipment === m ? null : m)}>{t(`equipment.${m}`)}</button>)}
         </div>
       </div>
-      {q.isLoading
+      {isLoading
         ? <Loading />
-        : q.error
-          ? <ErrorState error={q.error} onRetry={q.refetch} />
+        : error
+          ? <ErrorState error={error} onRetry={refetch} />
           : (
             <section className='section'>
               <p className='muted small' aria-live='polite'>{t('library.count', { count: list.length })}</p>
@@ -50,18 +43,7 @@ export function Library () {
                 ? <p className='muted'>{t('workout.nothingFound')}</p>
                 : (
                   <ul className='list panel tight'>
-                    {list.map((e) => (
-                      <li key={e.id}>
-                        <Link to={`/library/${e.id}`} className='list-row'>
-                          <PlateDot muscle={e.muscleGroup} />
-                          <span className='grow stack' style={{ '--gap': '2px' }}>
-                            <span className='title'>{exName(e, L)}</span>
-                            <span className='muted small' style={{ display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{(L === 'fr' && e.descriptionFr) || e.description}</span>
-                          </span>
-                          <ChevronRight size={18} aria-hidden />
-                        </Link>
-                      </li>
-                    ))}
+                    {list.map((exercise) => <ExerciseRow key={exercise.id} exercise={exercise} variant='library' />)}
                   </ul>
                   )}
             </section>
@@ -81,16 +63,19 @@ export function ExerciseDetail () {
   const L = i18n.language
   const navigate = useNavigate()
   const toast = useToast()
-  const qc = useQueryClient()
   const active = useActiveWorkout()
-  const q = useQuery({ queryKey: ['exercise', id], queryFn: () => get(`/exercises/${id}`) })
+  const q = useExercise(id)
+  const addExercise = useAddExerciseToWorkout()
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />
   const e = q.data
   const src = embed(e.videoUrl)
   const name = exName(e, L)
-  const add = async () => {
-    try { qc.setQueryData(['workout', 'active'], await post(`/workouts/${active.data.id}/exercises`, { exerciseId: e.id })); navigate('/workout') } catch (err) { toast(errorText(err, t), 'error') }
+  const add = () => {
+    addExercise.mutate({ workoutId: active.data.id, exerciseId: e.id }, {
+      onSuccess: () => navigate('/workout'),
+      onError: (err) => toast(errorText(err, t), 'error')
+    })
   }
   return (
     <div className='page'>
@@ -107,7 +92,7 @@ export function ExerciseDetail () {
         <p style={{ maxWidth: '65ch' }}>{(L === 'fr' && e.descriptionFr) || e.description}</p>
       </section>
       <div className='row wrap'>
-        {active.data && <button className='btn' onClick={add}><Plus size={18} aria-hidden /> {t('library.addToWorkout')}</button>}
+        {active.data && <button className='btn' onClick={add} disabled={addExercise.isPending}><Plus size={18} aria-hidden /> {t('library.addToWorkout')}</button>}
         <Link className='btn secondary' to={`/progress/${e.id}`}><LineIcon size={16} aria-hidden /> {t('progress.chart')}</Link>
       </div>
     </div>

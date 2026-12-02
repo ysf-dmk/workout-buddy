@@ -1,35 +1,25 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Flame, UserPlus, Users } from 'lucide-react'
-import { del, get, post, put } from '../lib/api.js'
+import { ChevronRight, Flame, Users } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { useBuddy } from '../lib/hooks.js'
+import useBuddies, { useBuddyWorkout } from '../hooks/useBuddies.js'
 import { fmtDate } from '../lib/dates.js'
 import { fmtVolume } from '../lib/units.js'
-import { Confirm, Empty, ErrorState, Loading, PageHead, errorText, useToast } from '../components/ui.jsx'
+import { Confirm, Empty, ErrorState, Loading, PageHead } from '../components/ui.jsx'
+import BuddyCard from '../components/BuddyCard.jsx'
+import RequestRow from '../components/RequestRow.jsx'
 import WorkoutView from '../components/WorkoutView.jsx'
 
-function useAct () {
-  const qc = useQueryClient()
-  const toast = useToast()
-  const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
-  const run = async (fn, msg) => {
-    setBusy(true)
-    try { await fn(); if (msg) toast(msg); await qc.invalidateQueries({ queryKey: ['buddy'] }) } catch (err) { toast(errorText(err, t), 'error') } finally { setBusy(false) }
-  }
-  return [run, busy]
-}
-
-function Current ({ data }) {
+function Current ({ data, busy, onEnd }) {
   const { t, i18n } = useTranslation()
   const { units } = useAuth()
   const L = i18n.language
-  const [run, busy] = useAct()
   const [ending, setEnding] = useState(false)
   const b = data.buddy
+  const confirmEnd = async () => {
+    if (await onEnd()) setEnding(false)
+  }
   return (
     <>
       <section className='section' aria-labelledby='buddy'>
@@ -61,41 +51,38 @@ function Current ({ data }) {
             </ul>
             )}
       </section>
-      <button className='btn danger' style={{ alignSelf: 'flex-start' }} onClick={() => setEnding(true)}>{t('buddy.end')}</button>
+      <button className='btn danger' style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => setEnding(true)}>{t('buddy.end')}</button>
       {ending && <Confirm title={t('buddy.end')} body={t('buddy.endConfirm', { name: b.displayName })} confirmLabel={t('buddy.end')} busy={busy} onClose={() => setEnding(false)}
-        onConfirm={() => run(() => del('/buddies/current'), t('buddy.ended')).then(() => setEnding(false))} />}
+        onConfirm={confirmEnd} />}
     </>
   )
 }
 
-function Finder () {
+function Finder ({ candidates, requests, busy, sendRequest, acceptRequest, declineRequest, cancelRequest }) {
   const { t } = useTranslation()
-  const [run, busy] = useAct()
-  const candidates = useQuery({ queryKey: ['buddy', 'candidates'], queryFn: () => get('/buddies/candidates') })
-  const requests = useQuery({ queryKey: ['buddy', 'requests'], queryFn: () => get('/buddies/requests') })
-  const r = requests.data || { incoming: [], outgoing: [] }
+  const { incoming = [], outgoing = [] } = requests.data || {}
+  const showRequests = requests.isLoading || requests.error || incoming.length > 0 || outgoing.length > 0
   return (
     <>
-      {(r.incoming.length > 0 || r.outgoing.length > 0) && (
+      {showRequests && (
         <section className='section' aria-labelledby='req'>
           <h2 id='req'>{t('buddy.requests')}</h2>
-          <ul className='list panel tight'>
-            {r.incoming.map((x) => (
-              <li key={x.id} className='list-row' style={{ cursor: 'default', flexWrap: 'wrap' }}>
-                <span className='grow title'>{t('buddy.incoming', { name: x.fromName })}</span>
-                <span className='row' style={{ '--gap': '8px' }}>
-                  <button className='btn small' disabled={busy} onClick={() => run(() => post(`/buddies/requests/${x.id}/accept`))}>{t('buddy.accept')}</button>
-                  <button className='btn small ghost' disabled={busy} onClick={() => run(() => post(`/buddies/requests/${x.id}/decline`))}>{t('buddy.decline')}</button>
-                </span>
-              </li>
-            ))}
-            {r.outgoing.map((x) => (
-              <li key={x.id} className='list-row' style={{ cursor: 'default' }}>
-                <span className='grow muted'>{t('buddy.outgoing', { name: x.toName })}</span>
-                <button className='btn small ghost' disabled={busy} onClick={() => run(() => del(`/buddies/requests/${x.id}`))}>{t('buddy.cancelRequest')}</button>
-              </li>
-            ))}
-          </ul>
+          {requests.isLoading
+            ? <Loading />
+            : requests.error
+              ? <ErrorState error={requests.error} onRetry={requests.refetch} />
+              : (
+                <ul className='list panel tight'>
+                  {incoming.map((request) => (
+                    <RequestRow key={request.id} requestId={request.id} name={request.fromName} direction='incoming'
+                      busy={busy} onAccept={acceptRequest} onDecline={declineRequest} />
+                  ))}
+                  {outgoing.map((request) => (
+                    <RequestRow key={request.id} requestId={request.id} name={request.toName} direction='outgoing'
+                      busy={busy} onCancel={cancelRequest} />
+                  ))}
+                </ul>
+                )}
         </section>
       )}
       <section className='section' aria-labelledby='cand'>
@@ -106,25 +93,8 @@ function Finder () {
             ? <ErrorState error={candidates.error} onRetry={candidates.refetch} />
             : candidates.data.length === 0
               ? <div className='panel'><Empty icon={Users}>{t('buddy.noCandidates')}</Empty></div>
-              : candidates.data.map((c) => (
-                <article key={c.userId} className='panel stack' style={{ '--gap': '12px' }}>
-                  <div className='row'>
-                    <div className='grow stack' style={{ '--gap': '2px' }}>
-                      <h3>{c.displayName}</h3>
-                      <span className='muted small'>{t(`goal.${c.goal}`)}, {t(`level.${c.experience}`).toLowerCase()}</span>
-                    </div>
-                    <span className='pill coral num'>{t('buddy.match', { percent: c.percent })}</span>
-                  </div>
-                  <div className='row wrap' style={{ '--gap': '6px' }}>
-                    {c.matches.sameGoal && <span className='pill'>{t('buddy.sameGoal')}</span>}
-                    {c.matches.sameLevel && <span className='pill'>{t('buddy.sameLevel')}</span>}
-                    {c.matches.sameGym && <span className='pill'>{t('buddy.sameGym')}</span>}
-                    {c.matches.sharedDays > 0 && <span className='pill'>{t('buddy.sharedDays', { count: c.matches.sharedDays })}</span>}
-                  </div>
-                  {c.requestPending
-                    ? <span className='muted small'>{t('buddy.sent')}</span>
-                    : <button className='btn small secondary' style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(() => post('/buddies/requests', { toUserId: c.userId }), t('buddy.sent'))}><UserPlus size={16} aria-hidden /> {t('buddy.send')}</button>}
-                </article>
+              : candidates.data.map((candidate) => (
+                <BuddyCard key={candidate.userId} candidate={candidate} onSend={sendRequest} busy={busy} />
               ))}
       </section>
     </>
@@ -133,31 +103,29 @@ function Finder () {
 
 export function Buddy () {
   const { t } = useTranslation()
-  const { profile, setProfile } = useAuth()
-  const current = useBuddy()
-  const [run, busy] = useAct()
+  const { current, optedIn, busy, optIn, endPair, ...finder } = useBuddies()
   let body
   if (current.isLoading) body = <Loading />
   else if (current.error) body = <ErrorState error={current.error} onRetry={current.refetch} />
-  else if (current.data) body = <Current data={current.data} />
-  else if (!profile?.buddyOptIn) {
+  else if (current.data) body = <Current data={current.data} busy={busy} onEnd={endPair} />
+  else if (!optedIn) {
     body = (
       <div className='panel stack' style={{ '--gap': '14px' }}>
         <h2>{t('buddy.optInTitle')}</h2>
         <p className='muted'>{t('buddy.optInBody')}</p>
-        <button className='btn' style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(async () => setProfile(await put('/profile', { ...profile, buddyOptIn: true })))}>{t('buddy.turnOn')}</button>
+        <button className='btn' style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={optIn}>{t('buddy.turnOn')}</button>
       </div>
     )
-  } else body = <Finder />
+  } else body = <Finder {...finder} busy={busy} />
   return <div className='page'><PageHead title={t('buddy.title')} />{body}</div>
 }
 
 export function BuddyWorkout () {
   const { id } = useParams()
   const { t } = useTranslation()
-  const q = useQuery({ queryKey: ['buddy', 'workout', id], queryFn: () => get(`/buddies/current/workouts/${id}`) })
+  const q = useBuddyWorkout(id)
   if (q.isLoading) return <Loading />
-  if (q.error) return <div className='page'><PageHead title={t('buddy.title')} back='/buddy' /><ErrorState error={q.error} /></div>
+  if (q.error) return <div className='page'><PageHead title={t('buddy.title')} back='/buddy' /><ErrorState error={q.error} onRetry={q.refetch} /></div>
   return (
     <div className='page'>
       <PageHead title={q.data.name || t('workout.untitled')} back='/buddy' />
