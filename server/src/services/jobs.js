@@ -1,12 +1,11 @@
-import { query } from '../db/pool.js'
+import { dailyUsers } from '../models/notification.model.js'
 import { computeStreak, isPlannedDay } from '../lib/streak.js'
 import { addDays, localDate, localMinutes } from '../lib/time.js'
 import { trainedDates } from './history.js'
 import { notify } from './notify.js'
 
 export async function runDailyChecks (now = new Date()) {
-  const { rows: users } = await query(
-    'SELECT u.id, u.timezone, u.created_at, p.training_days FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.status = \'active\'')
+  const users = await dailyUsers()
   let missed = 0
   let atRisk = 0
   for (const u of users) {
