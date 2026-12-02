@@ -56,6 +56,13 @@ If you prefer Docker for the database, run `docker compose up -d` instead of `np
 
 To turn on the AI coach, get a free key at https://aistudio.google.com/apikey, put it in `GEMINI_API_KEY` in `server/.env`, and restart the API.
 
+## Frontend conventions
+
+- Components live in `client/src/components` and declare their props with `PropTypes`. React 19 no longer checks them at run time, so they document the props.
+- Data fetching and actions live in custom hooks in `client/src/hooks`, one file per area (`useAuthForm`, `useProfileForm`, `useAccount`, `useToday`). Components only render.
+- Forms are controlled: the value lives in state and every input is bound to it.
+- Routes are declared in `client/src/App.jsx`.
+
 ## Scripts
 
 | Where | Command | What it does |
@@ -112,6 +119,7 @@ server/
 client/
   src/pages/              One file per screen
   src/components/         Design system (week bar, charts, sheets, forms)
+  src/hooks/              Custom hooks: fetch + actions per area
   src/i18n/               English and French
 e2e/smoke.cjs             Playwright journey: register to logout
 ```
