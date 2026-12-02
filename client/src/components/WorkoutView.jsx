@@ -1,7 +1,8 @@
+import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { exName } from '../lib/hooks.js'
-import { fmtNum, toDisplay, unitLabel } from '../lib/units.js'
+import SetRow from './SetRow.jsx'
 import { PlateDot } from './ui.jsx'
 
 export default function WorkoutView ({ exercises }) {
@@ -17,7 +18,7 @@ export default function WorkoutView ({ exercises }) {
             <thead><tr><th scope='col'>{t('common.set')}</th><th scope='col'>{t('workout.weight')}</th><th scope='col'>{t('workout.reps')}</th></tr></thead>
             <tbody>
               {e.sets.map((s, i) => (
-                <tr key={s.id || i}><td className='n'>{i + 1}</td><td>{fmtNum(toDisplay(s.weightKg, units), L)} <span className='muted small'>{unitLabel(units)}</span></td><td>{s.reps}</td></tr>
+                <SetRow key={s.id || i} set={s} index={i} units={units} />
               ))}
             </tbody>
           </table>
@@ -25,4 +26,22 @@ export default function WorkoutView ({ exercises }) {
       ))}
     </div>
   )
+}
+
+
+
+WorkoutView.propTypes = {
+  exercises: PropTypes.arrayOf(
+    PropTypes.shape({
+      name: PropTypes.string.isRequired,
+      nameFr: PropTypes.string,
+      muscleGroup: PropTypes.string,
+      sets: PropTypes.arrayOf(
+        PropTypes.shape({
+          weightKg: PropTypes.number.isRequired,
+          reps: PropTypes.number.isRequired
+        })
+      ).isRequired
+    })
+  ).isRequired
 }

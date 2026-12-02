@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Timer } from 'lucide-react'
@@ -8,7 +9,7 @@ const PRESETS = [60, 90, 120, 180]
 
 export function useRestTimer () {
   const [state, setState] = useState(() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || { endAt: null, length: 90 } } catch { return { endAt: null, length: 90 } } })
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(state)) } catch {} }, [state])
   useEffect(() => {
     if (!state.endAt) return
@@ -75,4 +76,18 @@ export default function RestTimer ({ timer }) {
       )}
     </>
   )
+}
+
+
+
+RestTimer.propTypes = {
+  timer: PropTypes.shape({
+    left: PropTypes.number.isRequired,
+    length: PropTypes.number.isRequired,
+    running: PropTypes.bool.isRequired,
+    finished: PropTypes.bool.isRequired,
+    start: PropTypes.func.isRequired,
+    add: PropTypes.func.isRequired,
+    stop: PropTypes.func.isRequired
+  }).isRequired
 }

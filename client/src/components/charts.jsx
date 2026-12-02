@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 import { useEffect, useId, useRef, useState } from 'react'
 
 function useWidth (fallback = 360) {
@@ -94,4 +95,38 @@ export function Ring ({ value, max, size = 120, stroke = 12, children, color }) 
       <div className='label'>{children}</div>
     </div>
   )
+}
+
+
+
+LineChart.propTypes = {
+  points: PropTypes.arrayOf(
+    PropTypes.shape({
+      x: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      y: PropTypes.number.isRequired
+    })
+  ).isRequired,
+  format: PropTypes.func,
+  formatX: PropTypes.func,
+  target: PropTypes.number,
+  height: PropTypes.number
+}
+
+Bars.propTypes = {
+  values: PropTypes.arrayOf(PropTypes.number).isRequired,
+  labels: PropTypes.arrayOf(
+    PropTypes.oneOfType([PropTypes.string, PropTypes.number])
+  ).isRequired,
+  highlight: PropTypes.number,
+  format: PropTypes.func,
+  target: PropTypes.number
+}
+
+Ring.propTypes = {
+  value: PropTypes.number.isRequired,
+  max: PropTypes.number.isRequired,
+  size: PropTypes.number,
+  stroke: PropTypes.number,
+  children: PropTypes.node,
+  color: PropTypes.string
 }

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, LineChart as LineIcon, TriangleAlert, Trophy } from 'lucide-react'
-import { get } from '../lib/api.js'
+import { useProgress, useExerciseProgress } from '../hooks/useProgress.js'
+import { useSuggestions } from '../hooks/useSuggestions.js'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { exName, useSuggestions } from '../lib/hooks.js'
+import { exName } from '../lib/hooks.js'
 import SuggestionCard from '../components/SuggestionCard.jsx'
 import { fmtDate, relative } from '../lib/dates.js'
 import { fmtNum, toDisplay, unitLabel } from '../lib/units.js'
@@ -16,7 +16,7 @@ export function Progress () {
   const { t, i18n } = useTranslation()
   const { units } = useAuth()
   const L = i18n.language
-  const q = useQuery({ queryKey: ['progress', 'exercises'], queryFn: () => get('/progress/exercises') })
+  const q = useProgress()
   const suggestions = useSuggestions()
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />
@@ -25,6 +25,13 @@ export function Progress () {
   return (
     <div className='page'>
       <PageHead title={t('progress.title')} />
+      {suggestions.isLoading && <Loading />}
+      {suggestions.error && (
+        <ErrorState
+          error={suggestions.error}
+          onRetry={suggestions.refetch}
+        />
+      )}
       {list.length === 0
         ? <div className='panel'><Empty icon={LineIcon} action={<Link to='/train' className='btn'>{t('today.startWorkout')}</Link>}>{t('progress.empty')}</Empty></div>
         : (
@@ -79,7 +86,7 @@ export function ExerciseProgress () {
   const { units } = useAuth()
   const L = i18n.language
   const [metric, setMetric] = useState('topWeightKg')
-  const q = useQuery({ queryKey: ['progress', 'exercise', exerciseId], queryFn: () => get(`/progress/exercises/${exerciseId}`) })
+  const q = useExerciseProgress(exerciseId)
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />
   const d = q.data

@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import PropTypes from 'prop-types'
 import { Check, Pencil, Plus, Timer, Trash2, X } from 'lucide-react'
-import { del, post, put } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { exName, useActiveWorkout, useBuddy } from '../lib/hooks.js'
+import { exName, useBuddy } from '../lib/hooks.js'
 import { fmtNum, fromDisplay, toDisplay, unitLabel } from '../lib/units.js'
 import { Confirm, Empty, ErrorState, Field, Loading, PlateDot, Sheet, Stepper, Switch, errorText, useToast } from '../components/ui.jsx'
 import ExercisePicker from '../components/ExercisePicker.jsx'
+import SetRow from '../components/SetRow.jsx'
+import { useActiveWorkout, useActiveWorkoutActions, useWorkoutSets } from '../hooks/useWorkouts.js'
 import RestTimer, { useRestTimer } from '../components/RestTimer.jsx'
 
 function Elapsed ({ since }) {
-  const [, tick] = useState(0)
-  useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(id) }, [])
-  const s = Math.max(0, Math.floor((Date.now() - new Date(since)) / 1000))
+  const [now, tick] = useState(() => Date.now())
+  useEffect(() => { const id = setInterval(() => tick(Date.now()), 1000); return () => clearInterval(id) }, [])
+  const s = Math.max(0, Math.floor((now - new Date(since)) / 1000))
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   return <span className='num'>{h ? `${h}:${String(m).padStart(2, '0')}` : m}:{String(s % 60).padStart(2, '0')}</span>
@@ -38,27 +39,37 @@ function SetEditor ({ title, initial, units, onSave, onDelete, onClose }) {
   )
 }
 
-function ExerciseCard ({ workoutId, entry, units, onChanged, onRest }) {
+function ExerciseCard ({ workoutId, entry, units, onRest }) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const L = i18n.language
   const last = entry.sets[entry.sets.length - 1] || entry.lastTime?.[entry.sets.length] || entry.lastTime?.[0] || (entry.target && { weightKg: entry.target.weightKg, reps: entry.target.reps }) || { weightKg: 0, reps: 10 }
   const [w, setW] = useState(String(toDisplay(last.weightKg, units)))
   const [r, setR] = useState(String(last.reps))
-  const [busy, setBusy] = useState(false)
+  const { addSet: createSet, editSet, deleteSet, removeExercise, loading: busy } = useWorkoutSets(workoutId)
   const [editing, setEditing] = useState(null)
   const [fresh, setFresh] = useState(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const show = (s) => (s.weightKg > 0 ? `${s.reps}×${fmtNum(toDisplay(s.weightKg, units), L)}` : `${s.reps}`)
 
   const run = async (fn) => {
-    setBusy(true)
-    try { const res = await fn(); await onChanged(); return res } catch (err) { toast(errorText(err, t), 'error') } finally { setBusy(false) }
+    try {
+      return { ok: true, data: await fn() }
+    } catch (err) {
+      toast(errorText(err, t), 'error')
+      return { ok: false }
+    }
   }
   const addSet = async (e) => {
     e.preventDefault()
-    const created = await run(() => post(`/workouts/${workoutId}/exercises/${entry.id}/sets`, { weightKg: fromDisplay(w, units), reps: Math.max(0, Math.round(Number(r) || 0)) }))
-    if (created) { setFresh(created.id); onRest() }
+    const result = await run(() => createSet(entry.id, {
+      weightKg: fromDisplay(w, units),
+      reps: Math.max(0, Math.round(Number(r) || 0))
+    }))
+    if (result.ok) {
+      setFresh(result.data?.id)
+      onRest()
+    }
   }
   return (
     <article className='ex-card' aria-label={exName(entry, L)}>
@@ -78,12 +89,8 @@ function ExerciseCard ({ workoutId, entry, units, onChanged, onRest }) {
           <thead><tr><th scope='col'>{t('common.set')}</th><th scope='col'>{t('workout.weight')}</th><th scope='col'>{t('workout.reps')}</th><th><span className='sr-only'>{t('common.edit')}</span></th></tr></thead>
           <tbody>
             {entry.sets.map((s, i) => (
-              <tr key={s.id} className={fresh === s.id ? 'fresh' : ''}>
-                <td className='n'>{i + 1}</td>
-                <td>{fmtNum(toDisplay(s.weightKg, units), L)} <span className='muted small'>{unitLabel(units)}</span></td>
-                <td>{s.reps}</td>
-                <td style={{ width: 52, padding: '2px 8px' }}><button className='icon-btn' onClick={() => setEditing(s)} aria-label={`${t('workout.editSet')} ${i + 1}`}><Pencil size={16} /></button></td>
-              </tr>
+              <SetRow key={s.id} set={s} index={i} units={units}
+                fresh={fresh === s.id} onEdit={setEditing} disabled={busy} />
             ))}
           </tbody>
         </table>
@@ -95,58 +102,67 @@ function ExerciseCard ({ workoutId, entry, units, onChanged, onRest }) {
       </form>
       {editing && (
         <SetEditor title={t('workout.editSet')} initial={editing} units={units} onClose={() => setEditing(null)}
-          onSave={async (v) => { await run(() => put(`/workouts/${workoutId}/sets/${editing.id}`, v)); setEditing(null) }}
-          onDelete={async () => { await run(() => del(`/workouts/${workoutId}/sets/${editing.id}`)); setEditing(null) }} />
+          onSave={async (v) => { const result = await run(() => editSet(editing.id, v)); if (result.ok) setEditing(null) }}
+          onDelete={async () => { const result = await run(() => deleteSet(editing.id)); if (result.ok) setEditing(null) }} />
       )}
       {confirmRemove && (
         <Confirm title={`${t('workout.removeExercise')}?`} body={exName(entry, L)} confirmLabel={t('common.remove')} onClose={() => setConfirmRemove(false)}
-          onConfirm={async () => { await run(() => del(`/workouts/${workoutId}/exercises/${entry.id}`)); setConfirmRemove(false) }} />
+          onConfirm={async () => { const result = await run(() => removeExercise(entry.id)); if (result.ok) setConfirmRemove(false) }} />
       )}
     </article>
   )
 }
 
 export default function ActiveWorkout () {
+  const navigate = useNavigate()
+  const { data: w, isLoading, error, refetch } = useActiveWorkout()
+
+  useEffect(() => {
+    if (!isLoading && !error && !w) {
+      navigate('/train', { replace: true })
+    }
+  }, [isLoading, error, w, navigate])
+
+  if (isLoading || (!w && !error)) return <Loading />
+  if (error) return <ErrorState error={error} onRetry={refetch} />
+
+  return <ActiveWorkoutContent key={w.id} w={w} />
+}
+
+function ActiveWorkoutContent ({ w }) {
   const { t } = useTranslation()
   const { units } = useAuth()
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const toast = useToast()
-  const { data: w, isLoading, error, refetch } = useActiveWorkout()
+  const actions = useActiveWorkoutActions(w.id)
+  const busy = actions.loading
   const buddy = useBuddy()
   const timer = useRestTimer()
   const [picker, setPicker] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [rename, setRename] = useState(false)
-  const [name, setName] = useState('')
-  const [shared, setShared] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [name, setName] = useState(w.name || '')
+  const [shared, setShared] = useState(w.shared)
 
-  useEffect(() => { if (w) { setName(w.name || ''); setShared(w.shared) } }, [w?.id])
-  useEffect(() => { if (!isLoading && !error && !w) navigate('/train', { replace: true }) }, [isLoading, error, w, navigate])
-  if (isLoading || (!w && !error)) return <Loading />
-  if (error) return <ErrorState error={error} onRetry={refetch} />
-
-  const changed = () => refetch()
   const addExercise = async (e) => {
     setPicker(false)
-    try { qc.setQueryData(['workout', 'active'], await post(`/workouts/${w.id}/exercises`, { exerciseId: e.id })) } catch (err) { toast(errorText(err, t), 'error') }
+    try { await actions.addExercise(e.id) } catch (err) { toast(errorText(err, t), 'error') }
   }
   const hasSets = w.exercises.some((e) => e.sets.length)
   const finish = async () => {
-    setBusy(true)
     try {
-      if (name !== (w.name || '')) await put(`/workouts/${w.id}`, { name: name.trim() || null })
-      const result = await post(`/workouts/${w.id}/finish`, { shared })
+      const result = await actions.finishWorkout({
+        name,
+        previousName: w.name || '',
+        shared
+      })
       timer.stop()
       try { sessionStorage.setItem('wb_fresh', result.workout.finishedAt && new Intl.DateTimeFormat('en-CA').format(new Date(result.workout.finishedAt))) } catch {}
-      qc.removeQueries({ queryKey: ['workout', 'active'] })
-      qc.invalidateQueries()
       navigate(`/history/${w.id}/summary`, { replace: true, state: result })
+      actions.clearActiveWorkout()
     } catch (err) {
       toast(errorText(err, t), 'error')
-      setBusy(false)
     }
   }
 
@@ -165,7 +181,7 @@ export default function ActiveWorkout () {
 
       {w.exercises.length === 0
         ? <div className='panel'><Empty icon={Plus} action={<button className='btn' onClick={() => setPicker(true)}>{t('workout.addExercise')}</button>}><b style={{ color: 'var(--ink)' }}>{t('workout.emptyTitle')}</b><br />{t('workout.emptyHint')}</Empty></div>
-        : w.exercises.map((e) => <ExerciseCard key={e.id} workoutId={w.id} entry={e} units={units} onChanged={changed} onRest={() => timer.start()} />)}
+        : w.exercises.map((e) => <ExerciseCard key={e.id} workoutId={w.id} entry={e} units={units} onRest={() => timer.start()} />)}
 
       <div className='workout-bar'>
         <div className='inner'>
@@ -178,7 +194,15 @@ export default function ActiveWorkout () {
       {picker && <ExercisePicker onPick={addExercise} onClose={() => setPicker(false)} />}
       {rename && (
         <Sheet title={t('common.rename')} onClose={() => setRename(false)}>
-          <form className='stack' onSubmit={async (e) => { e.preventDefault(); await put(`/workouts/${w.id}`, { name: name.trim() || null }); await refetch(); setRename(false) }}>
+          <form className='stack' onSubmit={async (e) => {
+            e.preventDefault()
+            try {
+              await actions.renameWorkout(name)
+              setRename(false)
+            } catch (err) {
+              toast(errorText(err, t), 'error')
+            }
+          }}>
             <Field label={t('workout.nameLabel')}><input className='input' value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t('workout.untitled')} /></Field>
             <button className='btn block'>{t('common.save')}</button>
           </form>
@@ -195,8 +219,60 @@ export default function ActiveWorkout () {
       )}
       {discard && (
         <Confirm title={t('workout.discard')} body={t('workout.discardConfirm')} confirmLabel={t('workout.discard')} busy={busy} onClose={() => setDiscard(false)}
-          onConfirm={async () => { setBusy(true); await del(`/workouts/${w.id}`); timer.stop(); qc.setQueryData(['workout', 'active'], null); navigate('/', { replace: true }) }} />
+          onConfirm={async () => {
+            try {
+              await actions.discardWorkout()
+              timer.stop()
+              navigate('/', { replace: true })
+              actions.clearActiveWorkout()
+            } catch (err) {
+              toast(errorText(err, t), 'error')
+            }
+          }} />
       )}
     </div>
   )
+}
+
+
+Elapsed.propTypes = {
+  since: PropTypes.string.isRequired
+}
+
+SetEditor.propTypes = {
+  title: PropTypes.string.isRequired,
+  initial: PropTypes.shape({
+    weightKg: PropTypes.number.isRequired,
+    reps: PropTypes.number.isRequired
+  }).isRequired,
+  units: PropTypes.string.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onDelete: PropTypes.func,
+  onClose: PropTypes.func.isRequired
+}
+
+ExerciseCard.propTypes = {
+  workoutId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  entry: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    exerciseId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string.isRequired,
+    nameFr: PropTypes.string,
+    muscleGroup: PropTypes.string,
+    sets: PropTypes.arrayOf(PropTypes.object).isRequired,
+    lastTime: PropTypes.arrayOf(PropTypes.object),
+    target: PropTypes.object
+  }).isRequired,
+  units: PropTypes.string.isRequired,
+  onRest: PropTypes.func.isRequired
+}
+
+ActiveWorkoutContent.propTypes = {
+  w: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    startedAt: PropTypes.string.isRequired,
+    shared: PropTypes.bool.isRequired,
+    exercises: PropTypes.arrayOf(PropTypes.object).isRequired
+  }).isRequired
 }
