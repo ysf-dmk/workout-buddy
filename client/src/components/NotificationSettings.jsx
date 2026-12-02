@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
+import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { get, put } from '../lib/api.js'
-import { Field, Switch, errorText, useToast } from './ui.jsx'
+import useNotifications from '../hooks/useNotifications.js'
+import { ErrorState, Field, Loading, Switch, errorText, useToast } from './ui.jsx'
 
 export default function NotificationSettings ({ onSaved }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const toast = useToast()
-  const q = useQuery({ queryKey: ['notifications', 'settings'], queryFn: () => get('/notifications/settings') })
+  const { settings: q, saveSettings } = useNotifications(true)
   const [s, setS] = useState(null)
-  const [busy, setBusy] = useState(false)
   useEffect(() => { if (q.data) setS(q.data) }, [q.data])
-  if (!s) return null
+  if (q.isLoading) return <Loading />
+  if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />
+  if (!s) return <Loading />
   return (
     <form className='stack' style={{ '--gap': '18px' }} onSubmit={async (e) => {
       e.preventDefault()
-      setBusy(true)
-      try { const saved = await put('/notifications/settings', s); qc.setQueryData(['notifications', 'settings'], saved); toast(t('settings.saved')); onSaved?.() } catch (err) { toast(errorText(err, t), 'error') } finally { setBusy(false) }
+      if (saveSettings.isPending) return
+      try { await saveSettings.mutateAsync(s); toast(t('settings.saved')); onSaved?.() } catch (err) { toast(errorText(err, t), 'error') }
     }}>
       <Switch checked={s.enabled} onChange={(v) => setS({ ...s, enabled: v })} label={t('notifications.enabled')} hint={t('notifications.enabledHint')} />
       <Field label={t('notifications.maxPerDay')}>
@@ -32,7 +32,9 @@ export default function NotificationSettings ({ onSaved }) {
           <Field label={t('notifications.to')}><input className='input' type='time' value={s.quietEnd} onChange={(e) => setS({ ...s, quietEnd: e.target.value })} /></Field>
         </div>
       </fieldset>
-      <button className='btn block' disabled={busy}>{t('common.save')}</button>
+      <button className='btn block' disabled={saveSettings.isPending}>{t('common.save')}</button>
     </form>
   )
 }
+
+NotificationSettings.propTypes = { onSaved: PropTypes.func }

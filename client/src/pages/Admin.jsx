@@ -1,25 +1,25 @@
 import { useState } from 'react'
+import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Search } from 'lucide-react'
-import { del, get, post, put } from '../lib/api.js'
+import { del, post, put } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { exName, useExercises } from '../lib/hooks.js'
-import { fmtDate } from '../lib/dates.js'
+import useAdmin from '../hooks/useAdmin.js'
+import UserRow from '../components/UserRow.jsx'
 import { MUSCLES } from '../components/ExercisePicker.jsx'
 import { Confirm, ErrorState, Field, Loading, PageHead, PlateDot, Seg, Sheet, errorText, useToast } from '../components/ui.jsx'
 
 const EQUIPMENT = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'band', 'other']
 
-function Users () {
-  const { t, i18n } = useTranslation()
+function Users ({ admin, q, setQ }) {
+  const { t } = useTranslation()
   const { user: me } = useAuth()
-  const qc = useQueryClient()
   const toast = useToast()
-  const [q, setQ] = useState('')
   const [confirm, setConfirm] = useState(null)
-  const users = useQuery({ queryKey: ['admin', 'users', q], queryFn: () => get(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`) })
-  const act = async (fn) => { try { await fn(); qc.invalidateQueries({ queryKey: ['admin'] }) } catch (err) { toast(errorText(err, t), 'error') } }
+  const { users, action } = admin
+  const act = async (id, operation) => { try { await action.mutateAsync({ id, operation }); return true } catch (err) { toast(errorText(err, t), 'error'); return false } }
   return (
     <section className='section'>
       <label className='row' style={{ position: 'relative' }}>
@@ -33,29 +33,17 @@ function Users () {
           : (
             <ul className='list panel tight'>
               {users.data.map((u) => (
-                <li key={u.id} className='list-row' style={{ cursor: 'default', flexWrap: 'wrap' }}>
-                  <span className='grow stack' style={{ '--gap': '2px', minWidth: 180 }}>
-                    <span className='row' style={{ '--gap': '8px' }}><span className='title'>{u.displayName}</span>{u.role === 'admin' && <span className='pill coral'>{t('admin.admin')}</span>}{u.status === 'suspended' && <span className='pill warn'>{t('admin.suspended')}</span>}</span>
-                    <span className='muted small'>{u.email}</span>
-                    <span className='muted tiny'>{t('admin.joined', { date: fmtDate(u.createdAt, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }) })}, {t('admin.workouts', { count: u.workoutCount })}</span>
-                  </span>
-                  {u.id !== me.id && (
-                    <span className='row' style={{ '--gap': '6px' }}>
-                      {u.status === 'active'
-                        ? <button className='btn small secondary' onClick={() => act(() => post(`/admin/users/${u.id}/suspend`))}>{t('admin.suspend')}</button>
-                        : <button className='btn small secondary' onClick={() => act(() => post(`/admin/users/${u.id}/reactivate`))}>{t('admin.reactivate')}</button>}
-                      <button className='btn small ghost' onClick={() => setConfirm(u)}>{t('common.delete')}</button>
-                    </span>
-                  )}
-                </li>
+                <UserRow key={u.id} user={u} isSelf={u.id === me.id} pending={action.isPending} onAction={(operation) => act(u.id, operation)} onDelete={() => setConfirm(u)} />
               ))}
             </ul>
             )}
       {confirm && <Confirm title={t('admin.deleteUser')} body={t('admin.deleteUserConfirm', { name: confirm.displayName })} confirmLabel={t('common.delete')} onClose={() => setConfirm(null)}
-        onConfirm={async () => { await act(() => del(`/admin/users/${confirm.id}`)); setConfirm(null) }} />}
+        onConfirm={async () => { if (!action.isPending && await act(confirm.id, 'delete')) setConfirm(null) }} />}
     </section>
   )
 }
+
+Users.propTypes = { admin: PropTypes.shape({ users: PropTypes.object.isRequired, action: PropTypes.object.isRequired }).isRequired, q: PropTypes.string.isRequired, setQ: PropTypes.func.isRequired }
 
 function ExerciseForm ({ initial, onClose }) {
   const { t } = useTranslation()
@@ -97,6 +85,8 @@ function ExerciseForm ({ initial, onClose }) {
   )
 }
 
+ExerciseForm.propTypes = { initial: PropTypes.shape({ id: PropTypes.number, name: PropTypes.string, nameFr: PropTypes.string, description: PropTypes.string, descriptionFr: PropTypes.string, muscleGroup: PropTypes.string, equipment: PropTypes.string, videoUrl: PropTypes.string }), onClose: PropTypes.func.isRequired }
+
 function Exercises () {
   const { t, i18n } = useTranslation()
   const q = useExercises()
@@ -106,6 +96,8 @@ function Exercises () {
       <button className='btn small' style={{ alignSelf: 'flex-start' }} onClick={() => setEditing({})}><Plus size={16} aria-hidden /> {t('admin.newExercise')}</button>
       {q.isLoading
         ? <Loading />
+        : q.error
+          ? <ErrorState error={q.error} onRetry={q.refetch} />
         : (
           <ul className='list panel tight'>
             {(q.data || []).map((e) => (
@@ -128,17 +120,21 @@ function Exercises () {
 export default function Admin () {
   const { t } = useTranslation()
   const [tab, setTab] = useState('users')
-  const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => get('/admin/stats') })
+  const [q, setQ] = useState('')
+  const admin = useAdmin(q)
+  const { stats } = admin
   return (
     <div className='page'>
       <PageHead title={t('admin.title')} />
+      {stats.isLoading && <Loading />}
+      {stats.error && <ErrorState error={stats.error} onRetry={stats.refetch} />}
       {stats.data && (
         <div className='stat-row'>
           {['users', 'workoutsThisWeek', 'activePairs', 'exercises'].map((k) => <div key={k} className='stat'><b>{stats.data[k]}</b><span>{t(`admin.stats.${k}`)}</span></div>)}
         </div>
       )}
       <Seg label={t('admin.title')} value={tab} onChange={setTab} options={[{ value: 'users', label: t('admin.users') }, { value: 'exercises', label: t('admin.exercises') }]} />
-      {tab === 'users' ? <Users /> : <Exercises />}
+      {tab === 'users' ? <Users admin={admin} q={q} setQ={setQ} /> : <Exercises />}
     </div>
   )
 }
