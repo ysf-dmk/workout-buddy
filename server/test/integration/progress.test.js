@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { api, backdate, exerciseId, logWorkout, userWithProfile } from './helpers.js'
+import { api, backdate, exerciseId, logWorkout, userWithProfile } from '../helpers.js'
 
 describe('Progress tracking', () => {
   it('shows a chart series per exercise and an empty state when there is no data', async () => {

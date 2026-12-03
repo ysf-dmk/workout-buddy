@@ -14,7 +14,7 @@ let userId
 let postgres
 const previousDatabaseUrl = process.env.DATABASE_URL
 
-// Auth on this branch returns Mongo IDs. Use a numeric SQL session for the workout regression.
+// Fixed numeric sessions (one admin, one user) so these tests do not depend on the auth routes.
 vi.mock('../../src/middleware/auth.js', async (importOriginal) => ({
   ...await importOriginal(),
   requireAuth (req, _res, next) {

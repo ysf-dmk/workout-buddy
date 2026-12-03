@@ -5,3 +5,4 @@ coverage/
 .pgdata/
 *.log
 .DS_Store
+e2e-fail-*.png

@@ -152,13 +152,6 @@ export function Seg ({ options, value, onChange, label }) {
 
 export const PlateDot = ({ muscle }) => <span className={`plate-dot m-${muscle}`} aria-hidden />
 
-export function useFormError () {
-  const { t } = useTranslation()
-  const [error, setError] = useState(null)
-  const fieldError = (name) => error?.details?.find((d) => d.field === name)?.message
-  return { error, setError, message: error && !error.details ? errorText(error, t) : error?.details ? null : null, fieldError, text: errorText(error, t) }
-}
-
 ToastProvider.propTypes = { children: PropTypes.node }
 
 Sheet.propTypes = {
