@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { api, exerciseId, logWorkout, userWithProfile } from './helpers.js'
+import { api, exerciseId, logWorkout, userWithProfile } from '../helpers.js'
 
 describe('Progression suggestions (rule-based)', () => {
   it('suggests a small increase after the target is hit in 2 consecutive sessions', async () => {

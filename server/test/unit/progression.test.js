@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { estimatedOneRepMax, hitTarget, initialTarget, nextTarget, personalRecord, plateauState, sessionStats, shouldSuggest } from '../src/lib/progression.js'
-import { computeStreak, nextPlannedDay } from '../src/lib/streak.js'
-import { addDays, isInQuietHours, localDate, minutesUntil, weekday } from '../src/lib/time.js'
+import { estimatedOneRepMax, hitTarget, initialTarget, nextTarget, personalRecord, plateauState, sessionStats, shouldSuggest } from '../../src/lib/progression.js'
+import { computeStreak, nextPlannedDay } from '../../src/lib/streak.js'
+import { addDays, isInQuietHours, localDate, minutesUntil, weekday } from '../../src/lib/time.js'
 
 const s = (reps, weight) => ({ reps, weight_kg: weight })
 

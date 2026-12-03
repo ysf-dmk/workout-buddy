@@ -17,8 +17,6 @@ export const unitLabel = (units) => (units === 'imperial' ? 'lb' : 'kg')
 export const fmtNum = (n, locale, digits = 1) =>
   new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: digits }).format(n)
 
-export const fmtWeight = (kg, units, locale) => `${fmtNum(toDisplay(kg, units), locale)} ${unitLabel(units)}`
-
 export const fmtVolume = (kg, units, locale) => {
   const v = toDisplay(kg, units)
   return `${fmtNum(v >= 10000 ? v / 1000 : v, locale, v >= 10000 ? 1 : 0)}${v >= 10000 ? 'k' : ''} ${unitLabel(units)}`

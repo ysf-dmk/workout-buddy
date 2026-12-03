@@ -26,7 +26,7 @@ The app is in English and French, and lets you use kg or lb. It installs as a PW
 - **API** (`server/`): Node.js and Express 5. Auth uses JWT and passwords are hashed with bcrypt. Requests are validated with Zod.
 - **Database**: PostgreSQL through `pg`, with plain SQL migrations (`server/src/db/migrations/`). The API follows an MVC layout (Lab 7, Jira epic SCRUM-61): routes call controllers, controllers call models, and only the models contain SQL.
 - **Web app** (`client/`): React 19, Vite, React Router, TanStack Query, i18next and vite-plugin-pwa.
-- **Tests**: Vitest and Supertest. Unit tests (`test/unit`) cover the pure logic and the validators; integration tests (`test/integration` and the other suites) use Supertest and the SQL models against a real PostgreSQL started by `embedded-postgres`, so nothing needs to be installed. If embedded Postgres cannot start on your machine, run `docker compose up -d db`, create a `workout_buddy_test` database and set `TEST_DATABASE_URL` to use it. There is also a Playwright smoke test in `e2e/`.
+- **Tests**: Vitest and Supertest. Unit tests (`test/unit`) cover the pure logic and the validators; integration tests (`test/integration`) use Supertest and the SQL models against a real PostgreSQL started by `embedded-postgres`, so nothing needs to be installed. If embedded Postgres cannot start on your machine, run `docker compose up -d db`, create a `workout_buddy_test` database and set `TEST_DATABASE_URL` to use it. There is also a Playwright smoke test in `e2e/`.
 - **CI**: GitHub Actions runs lint, tests with coverage thresholds (80 % lines, functions and statements, 70 % branches) and the client build.
 
 ## Run it locally
@@ -67,6 +67,7 @@ To turn on the AI coach, get a free key at https://aistudio.google.com/apikey, p
 
 | Where | Command | What it does |
 | --- | --- | --- |
+| server | `npm run db` | Starts a local PostgreSQL (embedded, nothing to install) on port 5433. Keep it running while you work. |
 | server | `npm run dev` | Starts the API with auto-reload. It runs the Postgres migrations and seeds the exercise library on start. |
 | server | `npm test` | Runs all API tests against a temporary Postgres. |
 | server | `npm test -- --coverage` | Runs the same tests with a coverage report and thresholds. |
@@ -114,6 +115,7 @@ server/
   src/services/           Workout finishing, notifications, food search, coach, daily jobs
   src/lib/                Pure logic: progression rules, streaks, buddy matching, time zones
   src/db/migrations/      SQL schema
+  scripts/                Local database (npm run db) and demo data (npm run seed:demo)
   test/unit/              Unit tests (pure logic, validators)
   test/integration/       Supertest and SQL model tests
 client/
@@ -122,4 +124,7 @@ client/
   src/hooks/              Custom hooks: fetch + actions per area
   src/i18n/               English and French
 e2e/smoke.cjs             Playwright journey: register to logout
+postman/                  Postman collections for the API
+docker-compose.yml        Optional PostgreSQL in Docker
+.github/                  CI workflow and pull request template
 ```

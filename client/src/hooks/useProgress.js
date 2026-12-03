@@ -19,12 +19,3 @@ export function useExerciseProgress (exerciseId) {
 
   return { ...query, loading: query.isLoading }
 }
-
-export function useProgressSummary () {
-  const query = useQuery({
-    queryKey: ['summary'],
-    queryFn: () => get('/progress/summary')
-  })
-
-  return { ...query, loading: query.isLoading }
-}
