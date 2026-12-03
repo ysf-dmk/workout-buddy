@@ -59,7 +59,7 @@ To turn on the AI coach, get a free key at https://aistudio.google.com/apikey, p
 ## Frontend conventions
 
 - Components live in `client/src/components` and declare their props with `PropTypes`. React 19 no longer checks them at run time, so they document the props.
-- Data fetching and actions live in custom hooks in `client/src/hooks`, one file per area (`useAuthForm`, `useProfileForm`, `useAccount`, `useToday`). Components only render.
+- Data fetching and actions live in custom hooks in `client/src/hooks`, one file per area (for example `useTemplates`, `useMeals`, `useCoach`, `useWorkouts`, `useAdmin`). Components only render.
 - Forms are controlled: the value lives in state and every input is bound to it.
 - Routes are declared in `client/src/App.jsx`.
 

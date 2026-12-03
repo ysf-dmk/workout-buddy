@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { del, get, post } from '../lib/api.js'
+import { del, get, post, put } from '../lib/api.js'
 
 export default function useAdmin (search = '') {
   const qc = useQueryClient()
@@ -13,4 +13,21 @@ export default function useAdmin (search = '') {
     }
   })
   return { stats, users, action }
+}
+
+// Create, update and delete exercises (admin). Each one refreshes the exercise list when it worked.
+export function useExerciseActions () {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: ['exercises'] })
+  return {
+    save: async (id, body) => {
+      if (id) await put(`/exercises/${id}`, body)
+      else await post('/exercises', body)
+      refresh()
+    },
+    remove: async (id) => {
+      await del(`/exercises/${id}`)
+      refresh()
+    }
+  }
 }

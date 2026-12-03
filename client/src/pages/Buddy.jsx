@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import PropTypes from 'prop-types'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Flame, Users } from 'lucide-react'
@@ -58,6 +59,12 @@ function Current ({ data, busy, onEnd }) {
   )
 }
 
+Current.propTypes = {
+  data: PropTypes.object.isRequired,
+  busy: PropTypes.bool,
+  onEnd: PropTypes.func.isRequired
+}
+
 function Finder ({ candidates, requests, busy, sendRequest, acceptRequest, declineRequest, cancelRequest }) {
   const { t } = useTranslation()
   const { incoming = [], outgoing = [] } = requests.data || {}
@@ -99,6 +106,16 @@ function Finder ({ candidates, requests, busy, sendRequest, acceptRequest, decli
       </section>
     </>
   )
+}
+
+Finder.propTypes = {
+  candidates: PropTypes.object.isRequired,
+  requests: PropTypes.object.isRequired,
+  busy: PropTypes.bool,
+  sendRequest: PropTypes.func.isRequired,
+  acceptRequest: PropTypes.func.isRequired,
+  declineRequest: PropTypes.func.isRequired,
+  cancelRequest: PropTypes.func.isRequired
 }
 
 export function Buddy () {

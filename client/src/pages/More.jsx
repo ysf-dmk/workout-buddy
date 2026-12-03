@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Bell, ChevronRight, History, Library, MessageCircle, Salad, Settings, Shield } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { useUnread } from '../components/AppShell.jsx'
+import { useUnread } from '../hooks/useNotifications.js'
 import { PageHead } from '../components/ui.jsx'
 
 export default function More () {

@@ -11,7 +11,7 @@ import WeekBar from '../components/WeekBar.jsx'
 import SuggestionCard from '../components/SuggestionCard.jsx'
 import { Ring } from '../components/charts.jsx'
 import { ErrorState, Loading } from '../components/ui.jsx'
-import { useUnread } from '../components/AppShell.jsx'
+import { useUnread } from '../hooks/useNotifications.js'
 
 export default function Today () {
   const { t, i18n } = useTranslation()
