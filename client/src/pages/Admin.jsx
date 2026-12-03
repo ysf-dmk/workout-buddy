@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Search } from 'lucide-react'
-import { del, post, put } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { exName, useExercises } from '../lib/hooks.js'
-import useAdmin from '../hooks/useAdmin.js'
+import useAdmin, { useExerciseActions } from '../hooks/useAdmin.js'
 import UserRow from '../components/UserRow.jsx'
 import { MUSCLES } from '../components/ExercisePicker.jsx'
 import { Confirm, ErrorState, Field, Loading, PageHead, PlateDot, Seg, Sheet, errorText, useToast } from '../components/ui.jsx'
@@ -47,21 +45,20 @@ Users.propTypes = { admin: PropTypes.shape({ users: PropTypes.object.isRequired,
 
 function ExerciseForm ({ initial, onClose }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const toast = useToast()
+  const { save, remove } = useExerciseActions()
   const [f, setF] = useState(() => ({ name: '', nameFr: '', description: '', descriptionFr: '', muscleGroup: 'chest', equipment: 'barbell', videoUrl: '', ...initial }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [removing, setRemoving] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const err = (k) => error?.details?.find((d) => d.field === k)?.message
-  const done = () => { qc.invalidateQueries({ queryKey: ['exercises'] }); onClose() }
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
     const body = { name: f.name, nameFr: f.nameFr || null, description: f.description, descriptionFr: f.descriptionFr || null, muscleGroup: f.muscleGroup, equipment: f.equipment, videoUrl: f.videoUrl || null }
-    try { if (initial?.id) await put(`/exercises/${initial.id}`, body); else await post('/exercises', body); toast(t('settings.saved')); done() } catch (er) { setError(er); setBusy(false) }
+    try { await save(initial?.id, body); toast(t('settings.saved')); onClose() } catch (er) { setError(er); setBusy(false) }
   }
   return (
     <Sheet title={initial?.id ? t('admin.editExercise') : t('admin.newExercise')} onClose={onClose}>
@@ -80,7 +77,7 @@ function ExerciseForm ({ initial, onClose }) {
         {initial?.id && <button type='button' className='btn danger block' onClick={() => setRemoving(true)}>{t('admin.removeExercise')}</button>}
       </form>
       {removing && <Confirm title={t('admin.removeExercise')} body={t('admin.removeConfirm', { name: f.name })} confirmLabel={t('common.remove')} onClose={() => setRemoving(false)}
-        onConfirm={async () => { try { await del(`/exercises/${initial.id}`); done() } catch (er) { toast(errorText(er, t), 'error') } }} />}
+        onConfirm={async () => { try { await remove(initial.id); onClose() } catch (er) { toast(errorText(er, t), 'error') } }} />}
     </Sheet>
   )
 }

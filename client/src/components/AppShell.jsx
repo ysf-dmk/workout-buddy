@@ -1,15 +1,9 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
 import { Bell, CalendarCheck, Dumbbell, LineChart, Menu, MessageCircle, Salad, Settings, Shield, Users, Library } from 'lucide-react'
-import { get } from '../lib/api.js'
 import { useAuth } from '../auth/AuthContext.jsx'
+import { useUnread } from '../hooks/useNotifications.js'
 import Logo from './Logo.jsx'
-
-export function useUnread () {
-  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => get('/notifications'), refetchInterval: 60000 })
-  return data?.unread || 0
-}
 
 export default function AppShell () {
   const { t } = useTranslation()

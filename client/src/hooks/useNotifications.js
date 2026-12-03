@@ -19,3 +19,9 @@ export default function useNotifications (settingsOnly = false) {
   const saveSettings = useMutation({ mutationFn: (body) => put('/notifications/settings', body), onSuccess: (saved) => qc.setQueryData(['notifications', 'settings'], saved) })
   return { list, settings, action, saveSettings }
 }
+
+// Number of unread notifications, refreshed every minute (used by the nav bar and the Today / More pages).
+export function useUnread () {
+  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => get('/notifications'), refetchInterval: 60000 })
+  return data?.unread || 0
+}
